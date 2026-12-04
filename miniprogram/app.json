@@ -11,6 +11,8 @@
     "pages/profile-edit/index",
     "pages/settings/index",
     "pages/pets/index",
+    "pages/order-detail/index",
+    "pages/review/index",
     "pages/pet-edit/index",
     "pages/request-edit/index",
     "pages/request-detail/index"

@@ -141,6 +141,10 @@ Page({
     });
   },
 
+  openOrder() {
+    wx.navigateTo({ url: `/pages/order-detail/index?id=${this.data.id}` });
+  },
+
   onBack() {
     wx.navigateBack();
   }

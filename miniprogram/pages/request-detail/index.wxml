@@ -18,6 +18,12 @@
       <view class="rd-line dim">{{request.petName || '宠物'}} · {{request.applyCount}} 人申请 · {{request.status === 'open' ? '待接单' : request.status === 'confirmed' ? '已确认' : request.status === 'cancelled' ? '已取消' : '已失效'}}</view>
     </view>
 
+    <view wx:if="{{(viewer === 'owner' || viewer === 'provider') && request.status !== 'open'}}" class="card">
+      <view class="rd-title">订单</view>
+      <view class="rd-line dim">已确认的订单在这里查看履约进度、协商取消与互评。</view>
+      <button class="btn btn-primary btn-sm rd-order-btn" bindtap="openOrder">查看订单详情</button>
+    </view>
+
     <view class="card">
       <view class="rd-title">服务要求</view>
       <view wx:if="{{request.serviceType === 'dog_walking'}}" class="rd-line">体型 {{request.dogSize}} · {{request.leashNote}}</view>
