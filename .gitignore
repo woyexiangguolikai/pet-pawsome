@@ -12,6 +12,9 @@ output/prototype/shots/
 .workbuddy/
 .finesse/
 
+# 开发者工具本地私有设置（仅本机有效，不入库）
+miniprogram/project.private.config.json
+
 # 系统与编辑器
 .DS_Store
 Thumbs.db

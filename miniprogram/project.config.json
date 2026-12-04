@@ -1,7 +1,7 @@
 {
   "description": "宠爪日常 · 南宁宠物生活服务小程序",
   "projectname": "pet-pawsome",
-  "appid": "",
+  "appid": "wxa36284295094324e",
   "compileType": "miniprogram",
   "miniprogramRoot": "./",
   "setting": {
@@ -18,7 +18,24 @@
     "packNpmManually": false,
     "packNpmRelationList": [],
     "minifyWXSS": true,
-    "minifyWXML": true
+    "minifyWXML": true,
+    "compileWorklet": false,
+    "uglifyFileName": false,
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "useCompilerPlugins": false,
+    "condition": false,
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    }
   },
-  "condition": {}
+  "condition": {},
+  "simulatorPluginLibVersion": {},
+  "packOptions": {
+    "ignore": [],
+    "include": []
+  },
+  "editorSetting": {}
 }
