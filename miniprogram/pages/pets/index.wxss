@@ -6,3 +6,94 @@
   margin: 36rpx auto 0;
   width: 260rpx;
 }
+
+.pts-tabs {
+  display: flex;
+  gap: 12rpx;
+  margin: 8rpx 0 20rpx;
+}
+
+.pts-tab {
+  padding: 12rpx 28rpx;
+  border-radius: 999rpx;
+  background: #fff;
+  color: #8a7561;
+  font-size: 26rpx;
+  line-height: 1.4;
+}
+
+.pts-tab.on {
+  background: #4a3728;
+  color: #fff;
+}
+
+.pts-count {
+  font-size: 22rpx;
+  opacity: 0.7;
+  margin-left: 4rpx;
+}
+
+.pts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.pts-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 26rpx 24rpx;
+}
+
+.pts-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.pts-name {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #3a2b20;
+}
+
+.pts-meta {
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  color: #8a7561;
+}
+
+.pts-acts {
+  display: flex;
+  gap: 20rpx;
+  flex-shrink: 0;
+}
+
+.pts-act {
+  font-size: 24rpx;
+  color: #8a7561;
+  padding: 8rpx 4rpx;
+}
+
+.pts-act.danger {
+  color: #c2410c;
+}
+
+.pts-holder {
+  height: 160rpx;
+}
+
+.pts-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 16rpx 20rpx calc(16rpx + env(safe-area-inset-bottom));
+  background: rgba(253, 246, 236, 0.94);
+}
+
+.pts-add {
+  width: 100%;
+}

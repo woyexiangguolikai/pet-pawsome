@@ -130,12 +130,14 @@ test('个人资料', async (t) => {
     assert.equal(traversal.status, 404);
   });
 
-  await t.test('宠物档案接口在 #2 之前返回稳定空集合', async () => {
+  await t.test('宠物档案接口需要登录，新用户为空集合', async () => {
     const anon = await api(ctx, 'GET', '/api/pets');
     assert.equal(anon.status, 401);
 
     const res = await api(ctx, 'GET', '/api/pets', { token });
     assert.equal(res.status, 200);
-    assert.deepEqual(res.body, { items: [], total: 0 });
+    assert.deepEqual(res.body.items, []);
+    assert.equal(res.body.activeCount, 0);
+    assert.equal(res.body.limit, 20);
   });
 });

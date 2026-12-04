@@ -1,6 +1,13 @@
 <nav-bar title="宠物档案" back></nav-bar>
 
 <view class="page-body no-tab pts-body">
+  <view class="pts-tabs">
+    <view class="pts-tab {{tab === 'active' ? 'on' : ''}}" data-tab="active" bindtap="onTab">
+      在养 <text class="pts-count">{{activeCount}}/{{limit}}</text>
+    </view>
+    <view class="pts-tab {{tab === 'archived' ? 'on' : ''}}" data-tab="archived" bindtap="onTab">已归档</view>
+  </view>
+
   <view wx:if="{{loading}}" class="card">
     <view class="skeleton" style="width: 55%"></view>
     <view class="skeleton" style="width: 82%; margin-top: 18rpx"></view>
@@ -9,7 +16,6 @@
 
   <view wx:elif="{{guest}}" class="empty">
     <view class="empty-title">登录后查看档案</view>
-    <view class="empty-desc">宠物档案包含健康状况、提醒与可见范围，只对本人和获得授权的订单方可见。</view>
     <button class="btn btn-primary btn-sm pts-btn" bindtap="onLogin">去登录</button>
   </view>
 
@@ -20,21 +26,30 @@
   </view>
 
   <view wx:elif="{{items.length === 0}}" class="empty">
-    <view class="empty-title">还没有宠物档案</view>
-    <view class="empty-desc">多宠档案、健康资料与按单授权正在建设中，完成后可在这里添加第一只宠物。</view>
+    <view class="empty-title">{{tab === 'active' ? '还没有宠物档案' : '没有已归档的档案'}}</view>
   </view>
 
-  <view wx:else class="rows">
-    <view wx:for="{{items}}" wx:key="id" class="row">
-      <view class="row-main">
-        <view class="row-title">{{item.name}}</view>
-        <view class="row-desc">{{item.breed}}</view>
+  <view wx:else class="pts-list">
+    <view wx:for="{{items}}" wx:key="id" class="pts-item">
+      <view class="pts-main" data-id="{{item.id}}" bindtap="onEdit">
+        <view class="pts-name">{{item.name}}</view>
+        <view class="pts-meta">
+          <text>{{item.species === 'dog' ? '狗' : item.species === 'cat' ? '猫' : '其他'}}</text>
+          <text wx:if="{{item.breed}}"> · {{item.breed}}</text>
+          <text wx:if="{{item.age}}"> · {{item.age.label}}</text>
+          <text wx:if="{{item.visibility === 'community'}}"> · 社区可见</text>
+        </view>
       </view>
-      <view class="row-arrow"></view>
+      <view class="pts-acts">
+        <text class="pts-act" data-id="{{item.id}}" bindtap="onArchive" wx:if="{{tab === 'active'}}">归档</text>
+        <text class="pts-act danger" data-id="{{item.id}}" bindtap="onDelete" wx:if="{{tab === 'active'}}">删除</text>
+      </view>
     </view>
   </view>
 
-  <view class="notice">
-    <text>档案默认仅自己可见；接单方只有在订单内获得授权后才能查看健康摘要。</text>
-  </view>
+  <view class="pts-holder"></view>
+</view>
+
+<view class="pts-bar">
+  <button class="btn btn-primary pts-add" bindtap="onAdd">新增宠物</button>
 </view>
