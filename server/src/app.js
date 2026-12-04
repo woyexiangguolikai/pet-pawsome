@@ -39,8 +39,8 @@ function createApp(overrides = {}) {
   const router = createRouter();
   fs.mkdirSync(config.uploadDir, { recursive: true });
 
-  const nowMsRaw = typeof overrides.now === 'function' ? overrides.now : () => Date.now();
-  const nowMs = () => nowMsRaw();
+  const clock = typeof overrides.now === 'function' ? overrides.now : () => Date.now();
+  const nowMs = () => clock();
   const nowIso = () => new Date(nowMs()).toISOString();
 
   /* ----------------------------- 路由 ----------------------------- */
