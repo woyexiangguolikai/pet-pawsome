@@ -71,3 +71,19 @@
 | #4 遗留地址接口 | `GET /api/requests/:id/address` 仍是「选人后可读门牌」，比本单「主动分享」更宽；本单只补终态拒绝，未改已验收的 D04-16 | 由负责人在 #10 前裁定是否收敛（需同步改 D04-16）；当前同一接单方在未分享时仍可通过遗留接口读到门牌，属已知分歧 |
 | 订单主键 | `order_id = request_id`；`orders` 仅镜像 | #6/#10 按同一约定接入 |
 | 健康摘要内容 | 本单只读 `care_grants` 判定状态，内容仍走 #2 接口，不复制健康数据 | 保持 #2 为唯一数据源 |
+
+## 七、与 #6 的联验（不合并）
+
+- 联验分支：`verify/dev05-06-joint`（`feat/dev06-fulfillment` 合入本分支，**仅用于验证，不提 PR、不合并**）
+- 合并预演：`app.js`、`app.json`、`request-detail/index.wxml` 自动合并；仅 `request-detail/index.js` 冲突 1 处（`openOrder` 与 `openChat` 相邻），保留两者即解
+- 联验用例：`server/test/acceptance/dev0506-joint.test.js`（J01–J05），在联验分支上 5/5 通过
+
+| ID | 联验点 | 结果 |
+|---|---|---|
+| J01 | 取消待同意：会话可发、地址可读；同意取消后：会话只读、地址立即 `ADDRESS_CLOSED`、历史卡无门牌、7 天互评仍开放 | 通过 |
+| J02 | 完成后同样只读 + 地址关闭；健康摘要 `terminal_at+24h-1ms` 可读、`+24h+1ms` → `GRANT_EXPIRED` | 通过 |
+| J03 | 未中选者：选人前/后/终态后会话、地址、订单详情均 403，响应无门牌 | 通过 |
+| J04 | 拒绝取消、完成异议后会话恢复可发送（状态未变） | 通过 |
+| J05 | 终态 30 天后会话 410、地址 `ADDRESS_CLOSED`、评价 `REVIEW_EXPIRED` 三者一致 | 通过 |
+
+联验分支全量：`npm test` 178 / 178，`npm run check` 通过（页面 17 · 文件 68）。
