@@ -130,6 +130,111 @@ const CASES = [
     page: 'services',
     tab: 2,
     data: { top: 24 }
+  },
+  {
+    name: '13-pets-list',
+    page: 'pets',
+    data: {
+      top: 24,
+      tab: 'active',
+      loading: false,
+      guest: false,
+      error: '',
+      activeCount: 2,
+      limit: 20,
+      busyId: '',
+      items: [
+        { id: 'p_buding', name: '布丁', species: 'cat', breed: '英短', age: { label: '3岁9个月' }, visibility: 'community' },
+        { id: 'p_juzi', name: '橘子', species: 'cat', breed: '中华田园', age: { label: '5岁5个月' }, visibility: 'private' }
+      ]
+    }
+  },
+  {
+    name: '14-pets-archived',
+    page: 'pets',
+    data: {
+      top: 24,
+      tab: 'archived',
+      loading: false,
+      guest: false,
+      error: '',
+      activeCount: 1,
+      limit: 20,
+      busyId: '',
+      items: [
+        { id: 'p_milk', name: '奶糖', species: 'dog', breed: '柯基', age: { label: '6岁1个月' }, visibility: 'private' }
+      ]
+    }
+  },
+  {
+    name: '15-pet-edit',
+    page: 'pet-edit',
+    data: {
+      top: 24,
+      loading: false,
+      saving: false,
+      id: 'p_buding',
+      version: 4,
+      name: '布丁',
+      nameLen: 2,
+      speciesIndex: 0,
+      speciesLabels: ['猫', '狗', '其他'],
+      breed: '英短',
+      sexIndex: 0,
+      sexLabels: ['母', '公', '不详'],
+      birthday: '2023-03-02',
+      today: '2026-12-04',
+      weight: '4.2',
+      visibility: 'community',
+      ageLabel: '3岁9个月',
+      errors: {}
+    }
+  },
+  {
+    name: '16-pet-edit-error',
+    page: 'pet-edit',    data: {
+      top: 24,
+      loading: false,
+      saving: false,
+      id: '',
+      version: 0,
+      name: '一只名字写到二十个字以上的猫',
+      nameLen: 14,
+      speciesIndex: 0,
+      speciesLabels: ['猫', '狗', '其他'],
+      breed: '',
+      sexIndex: 2,
+      sexLabels: ['母', '公', '不详'],
+      birthday: '2027-01-01',
+      today: '2026-12-04',
+      weight: '4.256',
+      visibility: 'private',
+      ageLabel: '',
+      errors: { birthday: '生日不能晚于今天', weightKg: '体重最多两位小数' }
+    }
+  },
+  {
+    // 长列表：验证内容超出首屏后，固定底栏不遮挡最后一条与「新增宠物」
+    name: '17-pets-list-scroll',
+    page: 'pets',
+    data: {
+      top: 24,
+      tab: 'active',
+      loading: false,
+      guest: false,
+      error: '',
+      activeCount: 8,
+      limit: 20,
+      busyId: '',
+      items: ['布丁', '橘子', '奶糖', '团子', '花卷', '芝麻', '汤圆', '豆包'].map((name, i) => ({
+        id: `p_demo_${i}`,
+        name,
+        species: i % 3 === 2 ? 'dog' : 'cat',
+        breed: i % 3 === 2 ? '柯基' : '中华田园',
+        age: { label: `${2 + i}岁${i}个月` },
+        visibility: i % 2 === 0 ? 'community' : 'private'
+      }))
+    }
   }
 ];
 

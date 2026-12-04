@@ -15,6 +15,8 @@ Page({
   },
 
   onLoad() {
+    // 每次读取带序号：切 Tab 后旧请求即便晚到也不能覆盖当前列表
+    this._seq = 0;
     this.setData({ top: getApp().globalData.statusBarHeight });
   },
 
@@ -24,20 +26,26 @@ Page({
 
   load() {
     const app = getApp();
+    const seq = (this._seq = (this._seq || 0) + 1);
     app.ready().then(() => {
+      if (seq !== this._seq) return;
       if (!app.globalData.user) {
         this.setData({ loading: false, guest: true, items: [], error: '' });
         return;
       }
       this.setData({ loading: true, guest: false, error: '' });
       api.get(`/api/pets?state=${this.data.tab}`)
-        .then((res) => this.setData({
-          loading: false,
-          items: res.items || [],
-          activeCount: res.activeCount || 0,
-          limit: res.limit || 20
-        }))
+        .then((res) => {
+          if (seq !== this._seq) return;
+          this.setData({
+            loading: false,
+            items: res.items || [],
+            activeCount: res.activeCount || 0,
+            limit: res.limit || 20
+          });
+        })
         .catch((err) => {
+          if (seq !== this._seq) return;
           if (err.status === 401) this.setData({ loading: false, guest: true });
           else this.setData({ loading: false, error: err.message || '加载失败' });
         });

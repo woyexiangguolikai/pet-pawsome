@@ -34,20 +34,24 @@ Page({
   },
 
   onLoad(query) {
+    // 同一实例被再次进入时，先作废上一条读取，避免旧档案覆盖新表单
+    const seq = (this._seq = (this._seq || 0) + 1);
     const now = new Date();
     const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     this.setData({ top: getApp().globalData.statusBarHeight, today });
     if (query && query.id) {
-      this.setData({ id: query.id });
-      this.fetch(query.id);
+      this.setData({ id: query.id, loading: true, errors: {} });
+      this.fetch(query.id, seq);
     } else {
-      this.setData({ loading: false });
+      this.setData({ id: '', version: 0, loading: false, errors: {} });
     }
   },
 
-  fetch(id) {
+  fetch(id, seq = this._seq) {
+    const mine = seq || (this._seq = (this._seq || 0) + 1);
     api.get(`/api/pets/${id}`)
       .then((res) => {
+        if (mine !== this._seq) return;
         const pet = res.pet;
         this.setData({
           loading: false,
@@ -64,6 +68,7 @@ Page({
         });
       })
       .catch((err) => {
+        if (mine !== this._seq) return;
         wx.showToast({ title: err.message || '加载失败', icon: 'none' });
         this.setData({ loading: false });
       });
@@ -112,20 +117,24 @@ Page({
   },
 
   onSave() {
-    if (this.data.saving) return;
+    // 加载未完成或已在提交时不发请求：否则会用空表单覆盖服务端档案
+    if (this.data.loading || this.data.saving) return;
     this.setData({ saving: true, errors: {} });
     const body = this.payload();
-    const req = this.data.id
-      ? api.patch(`/api/pets/${this.data.id}`, { ...body, version: this.data.version })
+    const petId = this.data.id;
+    const req = petId
+      ? api.patch(`/api/pets/${petId}`, { ...body, version: this.data.version })
       : api.post('/api/pets', body);
 
     req
       .then((res) => {
+        if (this.data.id !== petId) return;
         this.setData({ saving: false, version: res.pet.version, ageLabel: res.pet.age ? res.pet.age.label : '' });
-        wx.showToast({ title: this.data.id ? '已保存' : '已添加', icon: 'none' });
+        wx.showToast({ title: petId ? '已保存' : '已添加', icon: 'none' });
         setTimeout(() => wx.navigateBack(), 400);
       })
       .catch((err) => {
+        if (this.data.id !== petId) return;
         this.setData({ saving: false });
         if (err.code === 'VERSION_CONFLICT' && err.fields) {
           // 保留本地草稿；刷新对照后由用户决定是否覆盖

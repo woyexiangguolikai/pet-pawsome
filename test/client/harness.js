@@ -46,6 +46,7 @@ function createHarness(options = {}) {
   };
 
   const emitted = [];
+  const held = [];
 
   const wx = {
     getStorageSync: (k) => (k in storage ? storage[k] : ''),
@@ -62,6 +63,11 @@ function createHarness(options = {}) {
       const hit = routes[key];
       const res = typeof hit === 'function' ? hit(opts) : hit;
       const payload = res || { statusCode: 200, data: {} };
+      // routes 返回 { hold: true } 时不自动返回，由用例决定返回顺序（用于验证乱序响应）
+      if (payload.hold) {
+        held.push({ key, opts });
+        return;
+      }
       setImmediate(() => {
         if (payload.fail) {
           if (opts.fail) opts.fail({ errMsg: 'request:fail' });
@@ -158,7 +164,25 @@ function createHarness(options = {}) {
     return page;
   }
 
-  return { load, wx, app, calls, storage, emitted, mp: MP, setModalAnswer: (v) => { modalAnswer = v; }, setLoginCode: (v) => { loginCode = v; } };
+  /**
+   * 放行一个被 hold 的请求，按用例指定顺序返回。
+   * @param {string} match 请求 key 片段，如 'GET /api/pets?state=active'
+   */
+  async function release(match, payload = { statusCode: 200, data: {} }) {
+    const idx = held.findIndex((h) => h.key.includes(match));
+    if (idx < 0) throw new Error(`没有挂起的请求：${match}（已挂起 ${held.map((h) => h.key).join(' / ')}）`);
+    const [h] = held.splice(idx, 1);
+    setImmediate(() => {
+      if (payload.fail) {
+        if (h.opts.fail) h.opts.fail({ errMsg: 'request:fail' });
+        return;
+      }
+      if (h.opts.success) h.opts.success({ statusCode: payload.statusCode || 200, data: payload.data, header: {} });
+    });
+    return flush(3);
+  }
+
+  return { load, wx, app, calls, storage, emitted, held, release, mp: MP, setModalAnswer: (v) => { modalAnswer = v; }, setLoginCode: (v) => { loginCode = v; } };
 }
 
 /** 等待若干轮 microtask/宏任务，让 setImmediate 链路跑完 */

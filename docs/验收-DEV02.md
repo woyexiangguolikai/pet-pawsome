@@ -74,3 +74,45 @@ npm test               # 65 / 65
 1. `pets` 与 `pet_post_refs` 由本单建表；#3 接入社区正文时需改为引用其帖子表，字段已预留 `post_id` 关联位。
 2. 快照卡的最终文案与样式待设计固化（当前「宠物资料已隐藏」）。
 3. 编辑并发仅覆盖服务端原子比对；客户端「慢网切宠只接收匹配 pet_id 的响应」由页面按响应 `pet.id` 过滤，未做真机弱网实测。
+
+## 八、合并前补验 R1（派单：PR #12 评论 R1）
+
+| 字段 | 内容 |
+|---|---|
+| 派单 | PR #12「合并前补验 R1」 |
+| 被测 SHA | `f34a09c32d2318cb2ef5884b5de857cc0a8b3a28`（首轮） |
+| 返修后 SHA | 见 PR #12 回执「审查 SHA」，同分支追加提交，不新开 PR |
+| 基线 | `main` @ `3d9d9f6b2cbef5b59f40e67a432d1602ab40a00d` |
+| 数据 | 虚构宠物（布丁 / 橘子 / 奶糖）与虚构帖子，独立临时库，每用例独立数据目录 |
+
+### R1 三项结果
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 两个新增页面 375px 实际渲染 | 通过 | `docs/screenshots/13-pets-list.png`、`15-pet-edit.png`、`16-pet-edit-error.png`、`17-pets-list-scroll.png`；视口 375×812 @2x；末行可达见 `docs/screenshots/layout-report-r1.json` |
+| D02-05 反序响应不覆盖、保存归属正确 pet_id | 首轮失败 → 已修复 → 通过 | `test/client/dev02-pets.test.js`：D02-05a/b（列表）/ 05c/d（编辑） |
+| D02-07 仅有帖子关联时只能归档；私密或归档后旧帖不回头像 | 首轮部分失败 → 已修复 → 通过 | `server/test/acceptance/dev02-r1.test.js`：R1-07a/b/c |
+
+### 首轮失败与返修
+
+1. **客户端串档（D02-05）**：`pages/pets` 的读取无请求序号，切 Tab 后先发的慢请求返回会覆盖当前列表；`pages/pet-edit` 同理会用旧档案覆盖新表单，且加载未完成时「保存」仍可提交，可能以空表单覆盖服务端。
+   - 修复：两页各加实例级 `_seq`，仅接受最新一次读取的响应；`onSave` 增加 `loading` 守卫并固定本次保存的 `petId`。
+   - 原文「客户端按响应 `pet.id` 过滤」属描述与实现不一致，以本轮代码与用例为准。
+2. **旧帖头像泄露（D02-07）**：`GET /api/community/posts/:postId/pet-card` 在卡片隐藏时仍原样返回冻结快照中的 `avatarUrl`。
+   - 修复：新增 `snapshotView`，卡片隐藏时头像置空并置 `avatarHidden: true`；正文与名字保留，冻结快照本身不改写；恢复公开后可再展示。
+
+### R1 复跑
+
+| 命令 | 结果 |
+|---|---|
+| `node --test server/test/acceptance/dev02.test.js` | 17 / 17 |
+| `node --test server/test/acceptance/dev02-r1.test.js` | 3 / 3 |
+| `node --test test/client/dev02-pets.test.js` | 4 / 4 |
+| `npm test` | 72 / 72 |
+| `npm run check` | 通过（页面 9 · 文件 36 · 事件绑定 36） |
+| `PREVIEW_FILTER=13,14,15,16,17 npm run preview:shoot` | 5 / 5 页 `scrollWidth=375`，末行可达 |
+
+### R1 未测
+
+- **真机 375px 视觉**：本轮为离线预览（WXML/WXSS 转译 HTML + 无头浏览器），非模拟器或真机；`switch` 控件不在预览器模型内，故「社区展示」开关位置在此截图中为空。
+- **真实弱网**：反序响应用脚手架控制返回顺序复现，未在真机弱网下复测。

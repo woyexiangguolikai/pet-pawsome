@@ -316,6 +316,21 @@ function registerPets(router, deps) {
     };
   }
 
+  /**
+   * 旧帖快照：正文与档案名保留，但卡片隐藏（私密 / 归档 / 删除）时不得再回头像。
+   * 冻结快照本身不改写，只在读取时按当前可见性投影。
+   */
+  function snapshotView(raw, card) {
+    let snap = {};
+    try { snap = JSON.parse(raw || '{}'); } catch { snap = {}; }
+    const hidden = Boolean(card && card.hidden);
+    return {
+      ...snap,
+      avatarUrl: hidden ? '' : (snap.avatarUrl || ''),
+      avatarHidden: hidden
+    };
+  }
+
   function grantState(order) {
     const grant = db.prepare('SELECT * FROM care_grants WHERE order_id = ?').get(order.id);
     const terminal = order.terminal_at;
@@ -647,11 +662,12 @@ function registerPets(router, deps) {
     const ref = db.prepare('SELECT * FROM pet_post_refs WHERE post_id = ?').get(ctx.params.postId);
     if (!ref) throw new HttpError(404, 'POST_NOT_FOUND', '内容不存在');
     const pet = db.prepare('SELECT * FROM pets WHERE id = ?').get(ref.pet_id);
+    const card = publicCard(pet);
     sendJson(ctx.res, 200, {
       postId: ref.post_id,
       body: ref.body,
-      card: publicCard(pet),
-      snapshot: JSON.parse(ref.snapshot)
+      card,
+      snapshot: snapshotView(ref.snapshot, card)
     });
   });
 
