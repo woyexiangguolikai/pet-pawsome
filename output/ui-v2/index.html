@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#FDF6EC">
+<title>宠爪日常</title>
+<style>
+/* finesse · register=h5 · morph=A-app-shell · A=cream+apricot+coral · B=26/700-13/450
+ * C=portrait-hero+pills-switcher+bento+snap-rail · D=sheet+stagger-rise · E=soft-clay
+ * SOUL=7 SPECTACLE=3 DENSITY=6 */
+:root{
+  --bg:#FDF6EC;
+  --card:rgba(255,252,247,.82);
+  --card-solid:#FFFCF7;
+  --ink:#4A3728;
+  --ink-2:#6E5744;
+  --dim:#7C6753;
+  --line:rgba(122,88,58,.08);
+  --line-2:rgba(255,255,255,.85);
+  --apr:#F2A468;
+  --apr-d:#E98F52;
+  --coral:#FF8A6B;
+  --mint:#D9EDE1;
+  --mint-ink:#3F6B55;
+  --sky:#DDEBF7;
+  --sky-ink:#41637F;
+  --ease:cubic-bezier(.32,.86,.28,1);
+  --sh:0 18px 40px -24px rgba(172,116,70,.5);
+  --gut:20px;      /* 全页唯一一条左右基准线 */
+  --card-pad:16px; /* 所有卡片的文字左边缘落在同一条线上 */
+  --rail-gap:11px; /* 横滑卡片间距 */
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow-x:clip}
+body{
+  overflow:hidden;display:flex;align-items:center;justify-content:center;
+  background:#EFE6D8;
+  font-family:"PingFang SC","MiSans","HarmonyOS Sans SC","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
+  color:var(--ink);
+}
+.phone{
+  position:relative;width:100%;height:100%;overflow:hidden;background:var(--bg);
+  display:flex;flex-direction:column;
+}
+.phone::before{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(58% 34% at 82% -6%, rgba(247,178,124,.55), rgba(247,178,124,0) 70%),
+    radial-gradient(52% 30% at 6% 12%, rgba(255,196,168,.30), rgba(255,196,168,0) 72%),
+    radial-gradient(60% 34% at 92% 96%, rgba(206,231,214,.42), rgba(206,231,214,0) 72%);
+}
+.status{
+  position:relative;z-index:2;flex:none;
+  height:calc(env(safe-area-inset-top) + 44px);
+  padding:env(safe-area-inset-top) var(--gut) 0;
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:13px;font-weight:600;letter-spacing:.2px;color:#5D4835;
+}
+.status .sys{display:flex;align-items:center;gap:5px}
+
+#app{
+  position:relative;z-index:2;flex:1;overflow-y:auto;overflow-x:clip;
+  padding:0 var(--gut) calc(env(safe-area-inset-bottom) + 104px);
+  -webkit-overflow-scrolling:touch;
+}
+#app::-webkit-scrollbar{width:0}
+
+/* ---------- top bar ---------- */
+.topbar{display:flex;align-items:center;justify-content:space-between;height:44px}
+.loc{
+  display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 11px 0 12px;
+  border-radius:99px;background:rgba(255,253,249,.7);border:1px solid var(--line-2);
+  box-shadow:0 6px 14px -10px rgba(170,112,66,.6);
+  font-size:12.5px;font-weight:550;color:var(--ink-2);letter-spacing:.2px;
+}
+.loc svg{opacity:.5}
+.iconbtn{
+  width:44px;height:44px;margin-right:-11px;border:0;background:none;display:grid;place-items:center;
+  color:var(--ink-2);border-radius:50%;transition:transform .18s var(--ease);
+}
+.iconbtn:active{transform:scale(.9)}
+
+/* ---------- hero ---------- */
+.hero{
+  position:relative;margin-top:6px;padding:16px var(--card-pad);border-radius:26px;
+  display:flex;align-items:center;justify-content:space-between;overflow:hidden;
+  background:linear-gradient(148deg,#FFF4E7 0%,#FFEAD8 58%,#FDE2CE 100%);
+  box-shadow:0 22px 46px -26px rgba(196,132,80,.62),inset 0 0 0 1px rgba(255,255,255,.72),
+             inset 0 1px 0 rgba(255,255,255,.9);
+}
+.hero::after{
+  content:"";position:absolute;right:-34px;top:-52px;width:190px;height:190px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.75),rgba(255,255,255,0) 68%);
+}
+.hero-txt{position:relative;z-index:3;min-width:0}
+.chip{
+  display:inline-flex;align-items:center;gap:5px;height:23px;padding:0 9px;border-radius:99px;
+  background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.9);
+  font-size:11.5px;font-weight:550;color:#BC6144;letter-spacing:.2px;
+}
+.chip i{width:5px;height:5px;border-radius:50%;background:var(--coral)}
+.hero h1{margin-top:9px;font-size:26px;line-height:1.15;font-weight:700;letter-spacing:.6px;color:#3F2E22}
+.hero .meta{margin-top:5px;font-size:12px;font-weight:450;color:#9C7A61;letter-spacing:.3px}
+.hero-pic{
+  position:relative;z-index:2;flex:none;width:112px;height:112px;border-radius:50%;
+  box-shadow:0 0 0 4px rgba(255,255,255,.66),0 16px 30px -14px rgba(186,124,74,.8);
+}
+.hero-pic img{width:100%;height:100%;border-radius:50%;display:block;object-fit:cover}
+.hero-pic::after{
+  content:"";position:absolute;inset:0;border-radius:50%;
+  box-shadow:inset 0 -10px 18px rgba(186,124,74,.16),inset 0 8px 14px rgba(255,255,255,.5);
+}
+
+/* ---------- pet switcher ---------- */
+.switch{display:flex;gap:8px;margin-top:12px}
+.pill{
+  flex:1;min-width:0;height:44px;border:0;border-radius:99px;display:flex;align-items:center;
+  justify-content:center;gap:6px;cursor:pointer;
+  background:rgba(255,253,249,.72);border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 8px 18px -14px rgba(172,116,70,.8);
+  font:inherit;font-size:12.5px;font-weight:550;color:var(--ink-2);letter-spacing:.3px;
+  transition:transform .18s var(--ease),background .24s var(--ease),color .24s var(--ease),box-shadow .24s;
+}
+.pill img{width:24px;height:24px;border-radius:50%;flex:none;opacity:.92}
+.pill.on{
+  background:linear-gradient(140deg,#CE6F35,#B85C39);color:#FFF8F1;border-color:transparent;
+  box-shadow:0 14px 24px -14px rgba(158,78,38,.95),inset 0 1px 0 rgba(255,255,255,.28);
+}
+.pill.on img{opacity:1;box-shadow:0 0 0 1.5px rgba(255,255,255,.8)}
+.pill:active{transform:scale(.96)}
+
+/* ---------- section head ---------- */
+.sechead{display:flex;align-items:center;justify-content:space-between;margin:22px 0 10px}
+.sechead b{font-size:15px;font-weight:650;letter-spacing:.6px;color:#5A4534}
+.sechead span{font-size:11.5px;font-weight:450;color:var(--dim);letter-spacing:.2px}
+
+/* ---------- bento ---------- */
+.wide{
+  width:100%;border:0;cursor:pointer;text-align:left;position:relative;overflow:hidden;
+  height:92px;border-radius:22px;padding:0 var(--card-pad);display:flex;align-items:center;justify-content:space-between;
+  background:linear-gradient(126deg,#F8BB86 0%,#EF9F60 54%,#E4864A 100%);
+  box-shadow:0 20px 34px -20px rgba(226,140,78,.95),inset 0 1px 0 rgba(255,255,255,.55);
+  transition:transform .18s var(--ease);font:inherit;color:#4A3728;
+}
+.wide::after{
+  content:"";position:absolute;right:-16px;bottom:-26px;width:132px;height:132px;
+  background:radial-gradient(circle,rgba(255,255,255,.34),rgba(255,255,255,0) 68%);
+}
+.wide:active{transform:scale(.985)}
+.wide .t{display:block;font-size:18px;font-weight:700;letter-spacing:.9px;color:#3B2818}
+.wide .s{display:block;margin-top:6px;font-size:11.5px;font-weight:550;letter-spacing:.3px;color:#6E3C1B}
+.wide .badge{
+  position:relative;z-index:2;flex:none;width:34px;height:34px;border-radius:50%;
+  background:rgba(255,250,242,.92);border:1px solid rgba(255,255,255,.85);
+  color:#B2552F;display:grid;place-items:center;
+  box-shadow:0 8px 16px -10px rgba(150,74,36,.9);
+}
+.halves{display:flex;gap:10px;margin-top:10px}
+.half{
+  flex:1;min-width:0;height:88px;border:0;cursor:pointer;text-align:left;font:inherit;
+  border-radius:22px;padding:13px var(--card-pad);display:flex;flex-direction:column;justify-content:space-between;
+  background:var(--card);
+  box-shadow:0 14px 28px -22px rgba(172,116,70,.9),inset 0 0 0 1px var(--line-2);
+  transition:transform .18s var(--ease);
+}
+.half:active{transform:scale(.97)}
+.half .ico{width:26px;height:26px;border-radius:9px;display:grid;place-items:center}
+.half .t{display:block;font-size:13.5px;font-weight:650;letter-spacing:.4px;color:#4E3A2B}
+.half .s{display:block;margin-top:3px;font-size:11px;font-weight:450;letter-spacing:.2px;color:var(--dim)}
+.half.mint{background:linear-gradient(150deg,#E7F3EC,#DBEEE2)}
+.half.mint .ico{background:rgba(255,255,255,.72)}
+.half.sky{background:linear-gradient(150deg,#EAF2FA,#DEEBF7)}
+.half.sky .ico{background:rgba(255,255,255,.72)}
+
+/* ---------- community rail ---------- */
+.rail{
+  display:flex;align-items:flex-start;gap:var(--rail-gap);overflow-x:auto;
+  margin:0 calc(var(--gut) * -1);padding:0 0 8px var(--gut);
+  scroll-padding-inline:var(--gut);
+  scrollbar-width:none;scroll-snap-type:x mandatory;
+}
+.rail::-webkit-scrollbar{display:none}
+.rail::after{content:"";flex:none;width:calc(var(--gut) - var(--rail-gap))}
+.post{
+  flex:none;width:232px;scroll-snap-align:start;border-radius:22px;overflow:hidden;
+  background:var(--card);
+  box-shadow:0 16px 30px -24px rgba(172,116,70,.9),inset 0 0 0 1px var(--line-2);
+  transition:transform .18s var(--ease);
+}
+.post:active{transform:scale(.98)}
+.post .ph{position:relative;height:112px;overflow:hidden}
+.post .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.post .bd{padding:12px var(--card-pad) 14px}
+.post h3{font-size:13.5px;font-weight:650;letter-spacing:.3px;color:#4A3728}
+.post p{margin-top:4px;font-size:11px;font-weight:450;letter-spacing:.2px;color:var(--dim)}
+.post .ph.ev{
+  display:flex;align-items:center;padding-left:var(--card-pad);
+  background:linear-gradient(150deg,#E9F4ED,#DCEFE3);
+}
+.post .ph.ev .ev-badge{
+  position:relative;z-index:2;flex:none;width:44px;height:44px;border-radius:50%;
+  background:rgba(255,255,255,.8);display:grid;place-items:center;
+}
+.post .ph.ev .ev-mark{
+  position:absolute;right:-18px;top:50%;transform:translateY(-50%);
+  opacity:.075;pointer-events:none;
+}
+
+/* ---------- tab bar ---------- */
+.tabbar{
+  position:absolute;z-index:50;left:var(--gut);right:var(--gut);
+  bottom:calc(env(safe-area-inset-bottom) + 16px);height:62px;border-radius:99px;
+  background:rgba(255,252,246,.86);backdrop-filter:blur(22px) saturate(150%);
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 18px 40px -18px rgba(150,100,60,.5),inset 0 1px 0 rgba(255,255,255,.9);
+  display:flex;align-items:center;justify-content:space-around;padding:0 8px;
+}
+.tab{
+  width:46px;height:46px;border:0;background:none;border-radius:50%;cursor:pointer;
+  display:grid;place-items:center;color:#B3A093;
+  transition:color .24s var(--ease),background .24s var(--ease),transform .18s var(--ease);
+}
+.tab:active{transform:scale(.9)}
+.tab.on{background:linear-gradient(140deg,#CE6F35,#B85C39);color:#FFF8F1;box-shadow:0 10px 20px -12px rgba(224,138,78,1)}
+.home-ind{
+  position:absolute;z-index:60;bottom:calc(env(safe-area-inset-bottom) + 5px);left:50%;
+  transform:translateX(-50%);width:118px;height:4px;border-radius:99px;background:rgba(74,55,40,.18);
+}
+
+/* ---------- sheet ---------- */
+.scrim{
+  position:absolute;inset:0;z-index:70;background:rgba(58,40,26,.34);
+  opacity:0;pointer-events:none;transition:opacity .32s ease;
+}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{
+  position:absolute;left:0;right:0;bottom:0;z-index:75;
+  background:var(--card-solid);border-radius:28px 28px 0 0;
+  padding:10px 22px calc(env(safe-area-inset-bottom) + 22px);
+  transform:translateY(102%);transition:transform .44s var(--ease);
+  box-shadow:0 -20px 50px -30px rgba(120,80,50,.6);
+}
+.sheet.on{transform:none}
+#app,.tabbar{transition:transform .44s var(--ease),filter .44s ease}
+body.sheet-open #app{transform:scale(.975) translateY(-6px);filter:blur(1.2px)}
+body.sheet-open .tabbar{transform:translateY(8px) scale(.97);opacity:.55}
+.grab{width:42px;height:4px;border-radius:99px;background:rgba(74,55,40,.16);margin:0 auto 14px}
+.sheet h2{font-size:18px;font-weight:700;letter-spacing:.5px;color:#3F2E22}
+.sheet .sub{margin-top:4px;font-size:12px;color:var(--dim);letter-spacing:.3px}
+.slotrow{display:flex;gap:8px;margin-top:16px}
+.slot{
+  flex:1;height:44px;border-radius:14px;border:1px solid var(--line);background:#FBF4E9;
+  font:inherit;font-size:12.5px;font-weight:550;color:var(--ink-2);cursor:pointer;
+  transition:all .2s var(--ease);
+}
+.slot.on{background:#FFF0E2;border-color:rgba(242,164,104,.7);color:#C4674B;box-shadow:inset 0 0 0 1px rgba(242,164,104,.35)}
+.slot:active{transform:scale(.97)}
+.rowline{display:flex;align-items:center;justify-content:space-between;margin-top:16px;
+  padding:12px 14px;border-radius:16px;background:#FBF4E9;font-size:13px;color:var(--ink-2)}
+.rowline b{font-weight:600;color:#4A3728}
+.cta{
+  width:100%;height:52px;margin-top:16px;border:0;border-radius:26px;cursor:pointer;font:inherit;
+  font-size:15px;font-weight:650;letter-spacing:1px;color:#FFF8F1;
+  background:linear-gradient(140deg,#C9692F,#AD5334);
+  box-shadow:0 16px 28px -16px rgba(150,74,36,.95),inset 0 1px 0 rgba(255,255,255,.4);
+  transition:transform .18s var(--ease);
+}
+.cta:active{transform:scale(.98)}
+.legal{margin-top:11px;font-size:11px;line-height:1.5;color:#8E7A66;letter-spacing:.2px;text-align:center}
+
+/* ---------- motion ---------- */
+@keyframes rise{from{transform:translateY(9px)}to{transform:none}}
+.rise{animation:rise .58s var(--ease) both;animation-delay:calc(var(--i,0) * 55ms)}
+
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
+  .rise{transform:none}
+}
+
+@media (min-width:560px){
+  body{background:radial-gradient(120% 90% at 50% 0%,#F6EDDF 0%,#E4D6C2 62%)}
+  .phone{width:406px;height:min(880px,94vh);border-radius:46px;
+    box-shadow:0 46px 120px -30px rgba(94,64,38,.55),0 0 0 10px #2F2A25}
+}
+</style>
+</head>
+<body>
+<div class="phone">
+  <!-- 状态栏 -->
+  <div class="status">
+    <span id="clock">9:41</span>
+    <span class="sys">
+      <svg width="17" height="11" viewBox="0 0 17 11" fill="none" aria-hidden="true">
+        <rect x="0" y="7.2" width="3" height="3.8" rx="1" fill="currentColor"/>
+        <rect x="4.6" y="5.2" width="3" height="5.8" rx="1" fill="currentColor"/>
+        <rect x="9.2" y="2.8" width="3" height="8.2" rx="1" fill="currentColor"/>
+        <rect x="13.8" y="0.6" width="3" height="10.4" rx="1" fill="currentColor" opacity=".32"/>
+      </svg>
+      <svg width="15" height="11" viewBox="0 0 15 11" fill="none" aria-hidden="true">
+        <circle cx="7.5" cy="8.6" r="1.4" fill="currentColor"/>
+        <path d="M3.9 5.4a5.6 5.6 0 017.2 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M1.4 2.9a9 9 0 0112.2 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>
+      </svg>
+      <svg width="24" height="11" viewBox="0 0 24 11" fill="none" aria-hidden="true">
+        <rect x="0.7" y="1" width="19.6" height="9" rx="3" stroke="currentColor" stroke-opacity=".42" stroke-width="1.1"/>
+        <rect x="2.4" y="2.7" width="14.6" height="5.6" rx="1.7" fill="currentColor"/>
+        <path d="M22.2 4v3a1.9 1.9 0 000-3z" fill="currentColor" opacity=".45"/>
+      </svg>
+    </span>
+  </div>
+
+  <main id="app">
+    <!-- 顶部 -->
+    <div class="topbar rise" style="--i:0">
+      <span class="loc">
+        南宁 · 青秀区
+        <svg width="9" height="6" viewBox="0 0 9 6" fill="none" aria-hidden="true">
+          <path d="M1 1.5L4.5 4.6 8 1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </span>
+    </div>
+
+    <!-- 今日主角 -->
+    <section class="hero rise" style="--i:1" aria-label="当前宠物">
+      <div class="hero-txt">
+        <span class="chip"><i></i>今天还没遛</span>
+        <h1>布丁</h1>
+        <p class="meta">金渐层 · 3 岁 · 4.2 kg</p>
+      </div>
+      <div class="hero-pic"><img src="pet_buding.png" alt="布丁，金渐层猫"></div>
+    </section>
+
+    <!-- 宠物切换 -->
+    <div class="switch rise" style="--i:2" role="tablist" aria-label="切换宠物">
+      <button class="pill on" role="tab" aria-selected="true"><img src="pet_buding.png" alt="">布丁</button>
+      <button class="pill" role="tab" aria-selected="false"><img src="pet_juzi.png" alt="">橘子</button>
+      <button class="pill" role="tab" aria-selected="false"><img src="pet_daxiong.png" alt="">大熊</button>
+    </div>
+
+    <!-- 附近 -->
+    <div class="sechead rise" style="--i:3"><b>附近</b></div>
+
+    <button class="wide rise" style="--i:4" id="openSheet">
+      <span>
+        <span class="t">约遛狗</span>
+        <span class="s">青秀山 · 明早 8:00 已有人组队</span>
+      </span>
+      <span class="badge" aria-hidden="true">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+          <path d="M3.4 8h9.2M9 4.4L12.6 8 9 11.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </span>
+    </button>
+
+    <div class="halves rise" style="--i:5">
+      <button class="half mint">
+        <span class="ico">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M3.4 9h13.2c-.4 3.7-2.9 6.2-6.6 6.2S3.8 12.7 3.4 9z" fill="#4F8A6E" opacity=".8"/>
+            <path d="M3.4 9h13.2" stroke="#3F6B55" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="8.2" cy="6.4" r="1.15" fill="#3F6B55" opacity=".65"/>
+            <circle cx="11.8" cy="6.4" r="1.15" fill="#3F6B55" opacity=".65"/>
+          </svg>
+        </span>
+        <span>
+          <span class="t">上门喂食</span>
+          <span class="s">南宁上门 · 按天约</span>
+        </span>
+      </button>
+      <button class="half sky">
+        <span class="ico">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect x="4" y="3.2" width="12" height="13.6" rx="3" stroke="#41637F" stroke-width="1.5"/>
+            <circle cx="10" cy="8" r="1.9" stroke="#41637F" stroke-width="1.4"/>
+            <path d="M7 13.4c.6-1.4 1.7-2.1 3-2.1s2.4.7 3 2.1" stroke="#41637F" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <span>
+          <span class="t">宠物档案</span>
+          <span class="s">3 只 · 疫苗已更新</span>
+        </span>
+      </button>
+    </div>
+
+    <!-- 社区 -->
+    <div class="sechead rise" style="--i:6"><b>社区</b></div>
+
+    <div class="rail rise" style="--i:7">
+      <article class="post">
+        <div class="ph"><img src="community_photo.png" alt="橘子在公园石阶上" loading="lazy"></div>
+        <div class="bd">
+          <h3>青秀山散步日记</h3>
+          <p>阿柚 · 南宁 青秀区</p>
+        </div>
+      </article>
+      <article class="post">
+        <div class="ph ev">
+          <svg class="ev-mark" width="128" height="128" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <ellipse cx="6.8" cy="6.6" rx="1.8" ry="2.2" fill="#3F6B55"/>
+            <ellipse cx="12.4" cy="5.9" rx="1.7" ry="2.1" fill="#3F6B55"/>
+            <ellipse cx="15.6" cy="9.4" rx="1.55" ry="1.9" fill="#3F6B55"/>
+            <ellipse cx="3.9" cy="10.2" rx="1.55" ry="1.9" fill="#3F6B55"/>
+            <path d="M9.7 10.6c2.5 0 4.6 1.6 4.6 3.8 0 1.5-1.1 2.4-2.6 2.4-.9 0-1.3-.4-1.9-.4s-1 .4-1.9.4c-1.5 0-2.6-.9-2.6-2.4 0-2.2 2.1-3.8 4.4-3.8z" fill="#3F6B55"/>
+          </svg>
+          <span class="ev-badge">
+            <svg width="24" height="24" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <ellipse cx="6.8" cy="6.6" rx="1.8" ry="2.2" fill="#4F8A6E"/>
+              <ellipse cx="12.4" cy="5.9" rx="1.7" ry="2.1" fill="#4F8A6E"/>
+              <ellipse cx="15.6" cy="9.4" rx="1.55" ry="1.9" fill="#4F8A6E"/>
+              <ellipse cx="3.9" cy="10.2" rx="1.55" ry="1.9" fill="#4F8A6E"/>
+              <path d="M9.7 10.6c2.5 0 4.6 1.6 4.6 3.8 0 1.5-1.1 2.4-2.6 2.4-.9 0-1.3-.4-1.9-.4s-1 .4-1.9.4c-1.5 0-2.6-.9-2.6-2.4 0-2.2 2.1-3.8 4.4-3.8z" fill="#4F8A6E"/>
+            </svg>
+          </span>
+        </div>
+        <div class="bd">
+          <h3>周末宠物市集</h3>
+          <p>12 月 6 日 · 南湖公园</p>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <!-- 底部导航 -->
+  <nav class="tabbar" aria-label="主导航">
+    <button class="tab on" aria-label="首页" aria-current="page">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4.3 10.4L12 4.2l7.7 6.2v8.1c0 1-.8 1.8-1.8 1.8h-3.2v-5h-5.4v5H6.1c-1 0-1.8-.8-1.8-1.8v-8.1z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      </svg>
+    </button>
+    <button class="tab" aria-label="社区">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4.6 6.6c0-1.1.9-2 2-2h10.8c1.1 0 2 .9 2 2v7.2c0 1.1-.9 2-2 2H9.4L5.9 19c-.6.5-1.3 0-1.3-.7V6.6z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      </svg>
+    </button>
+    <button class="tab" aria-label="服务">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="4" y="4" width="6.6" height="6.6" rx="2" stroke="currentColor" stroke-width="1.7"/>
+        <rect x="13.4" y="4" width="6.6" height="6.6" rx="2" stroke="currentColor" stroke-width="1.7"/>
+        <rect x="4" y="13.4" width="6.6" height="6.6" rx="2" stroke="currentColor" stroke-width="1.7"/>
+        <rect x="13.4" y="13.4" width="6.6" height="6.6" rx="2" stroke="currentColor" stroke-width="1.7"/>
+      </svg>
+    </button>
+    <button class="tab" aria-label="我的">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="8.6" r="3.5" stroke="currentColor" stroke-width="1.7"/>
+        <path d="M5.4 19.4c0-3.3 3-5.4 6.6-5.4s6.6 2.1 6.6 5.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      </svg>
+    </button>
+  </nav>
+
+  <!-- 约遛狗 -->
+  <div class="scrim" id="scrim"></div>
+  <section class="sheet" id="sheet" aria-hidden="true" aria-label="约遛狗">
+    <div class="grab"></div>
+    <h2>约遛狗 · 布丁</h2>
+    <p class="sub">选个时间，发到青秀区邻居圈</p>
+    <div class="slotrow" id="slots">
+      <button class="slot on">明早 7:30</button>
+      <button class="slot">明早 8:00</button>
+      <button class="slot">傍晚 18:30</button>
+    </div>
+    <div class="rowline"><span>集合地点</span><b>青秀山北门</b></div>
+    <button class="cta" id="closeSheet">发布需求</button>
+    <p class="legal">平台仅提供信息展示，不参与线下交接与费用结算</p>
+  </section>
+
+  <div class="home-ind"></div>
+</div>
+
+<script>
+  const RM = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const clock = document.getElementById('clock');
+  const tick = () => { const d = new Date(); clock.textContent = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
+  tick(); setInterval(tick, 15000);
+
+  const scrim = document.getElementById('scrim');
+  const sheet = document.getElementById('sheet');
+  const open = () => { scrim.classList.add('on'); sheet.classList.add('on'); document.body.classList.add('sheet-open'); sheet.setAttribute('aria-hidden','false'); };
+  const close = () => { scrim.classList.remove('on'); sheet.classList.remove('on'); document.body.classList.remove('sheet-open'); sheet.setAttribute('aria-hidden','true'); };
+  document.getElementById('openSheet').addEventListener('click', open);
+  document.getElementById('closeSheet').addEventListener('click', close);
+  scrim.addEventListener('click', close);
+  addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+
+  document.getElementById('slots').addEventListener('click', e => {
+    const b = e.target.closest('.slot'); if (!b) return;
+    [...e.currentTarget.children].forEach(x => x.classList.toggle('on', x === b));
+  });
+
+  document.querySelectorAll('.pill').forEach(p => p.addEventListener('click', () => {
+    document.querySelectorAll('.pill').forEach(x => { x.classList.remove('on'); x.setAttribute('aria-selected','false'); });
+    p.classList.add('on'); p.setAttribute('aria-selected','true');
+  }));
+
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => { x.classList.remove('on'); x.removeAttribute('aria-current'); });
+    t.classList.add('on'); t.setAttribute('aria-current','page');
+  }));
+</script>
+</body>
+</html>

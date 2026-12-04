@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>宠爪日常 · 首页</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-font-smoothing:antialiased; }
+  :root{
+    --cream:#FFFBF6;
+    --brown:#4A3728;
+    --brown-2:#6B5443;
+    --brown-3:#9A8578;
+    --apricot:#F3A469;
+    --apricot-d:#EC8F52;
+    --coral:#FF8A6B;
+    --mint:#D9EDE1;
+    --mint-ink:#3E6B55;
+    --sky:#DCEAF6;
+  }
+  html,body{ background:#EFE7DC; }
+  body{
+    display:flex; align-items:center; justify-content:center;
+    min-height:100vh; height:100vh;
+    font-family:system-ui,-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  }
+  .phone{
+    position:relative; width:390px; height:844px; overflow:hidden; flex:0 0 auto;
+    background:var(--cream);
+  }
+  .bg{ position:absolute; inset:0; pointer-events:none; }
+  .bg .g1{ position:absolute; width:420px; height:420px; left:-120px; top:-160px;
+    background:radial-gradient(circle, rgba(247,181,128,.55), rgba(247,181,128,0) 68%); }
+  .bg .g2{ position:absolute; width:360px; height:360px; right:-140px; top:120px;
+    background:radial-gradient(circle, rgba(255,183,158,.28), rgba(255,183,158,0) 70%); }
+  .bg .g3{ position:absolute; width:420px; height:420px; left:-100px; bottom:-160px;
+    background:radial-gradient(circle, rgba(197,228,210,.45), rgba(197,228,210,0) 70%); }
+  .bg .g4{ position:absolute; width:300px; height:300px; right:-120px; bottom:60px;
+    background:radial-gradient(circle, rgba(206,228,245,.4), rgba(206,228,245,0) 72%); }
+
+  .screen{ position:relative; height:100%; display:flex; flex-direction:column; }
+
+  /* ---------- status bar ---------- */
+  .status{
+    height:44px; padding:0 22px 0 26px; display:flex; align-items:center;
+    justify-content:space-between; flex:0 0 auto;
+  }
+  .status .time{ font-size:13.5px; font-weight:650; letter-spacing:.2px; color:#5B4736; }
+  .status .sys{ display:flex; align-items:center; gap:5px; }
+
+  /* ---------- header ---------- */
+  .header{
+    height:42px; padding:0 20px; display:flex; align-items:center;
+    justify-content:space-between; flex:0 0 auto;
+  }
+  .loc{
+    display:inline-flex; align-items:center; gap:4px;
+    height:32px; padding:0 12px 0 13px; border-radius:16px;
+    background:rgba(255,255,255,.58);
+    box-shadow:0 6px 16px -10px rgba(190,135,88,.5), inset 0 1px 0 rgba(255,255,255,.9);
+    font-size:12.5px; font-weight:550; color:#7C6857; letter-spacing:.2px;
+  }
+  .loc svg{ opacity:.55; }
+  .me{
+    width:36px; height:36px; border-radius:50%; overflow:hidden;
+    box-shadow:0 0 0 2px rgba(255,255,255,.92), 0 8px 18px -10px rgba(190,135,88,.55);
+  }
+  .me img{ width:100%; height:100%; display:block; object-fit:cover; transform:scale(1.22); }
+
+  /* ---------- greeting ---------- */
+  .greet{ padding:20px 22px 0; flex:0 0 auto; }
+  .greet h1{ font-size:30px; line-height:1.12; font-weight:700; color:var(--brown); letter-spacing:.5px; }
+  .greet p{ margin-top:7px; font-size:13px; font-weight:450; color:var(--brown-3); letter-spacing:.3px; }
+
+  /* ---------- pet card ---------- */
+  .pets{
+    margin:20px 20px 0; padding:18px 16px 16px; border-radius:22px;
+    background:linear-gradient(180deg, rgba(255,255,255,.82), rgba(255,255,255,.56));
+    box-shadow:0 20px 44px -26px rgba(190,132,84,.45), inset 0 1px 0 rgba(255,255,255,.95);
+    border:1px solid rgba(255,255,255,.7);
+    backdrop-filter:blur(14px); flex:0 0 auto;
+  }
+  .pets .cap{ display:flex; align-items:center; justify-content:space-between; }
+  .pets .cap b{ font-size:13.5px; font-weight:650; color:var(--brown-2); letter-spacing:.4px; }
+  .pets .cap span{ font-size:11.5px; color:#BCA795; letter-spacing:.3px; }
+  .prow{ margin-top:16px; display:flex; justify-content:space-between; }
+  .pet{ width:92px; display:flex; flex-direction:column; align-items:center; }
+  .pet .ava{
+    position:relative; width:86px; height:86px; border-radius:50%;
+    box-shadow:0 0 0 3px rgba(255,255,255,.92), 0 12px 24px -12px rgba(188,130,82,.7);
+  }
+  .pet .ava img{ width:100%; height:100%; border-radius:50%; display:block; }
+  .pet .ava::after{
+    content:""; position:absolute; inset:0; border-radius:50%;
+    box-shadow:inset 0 -6px 12px rgba(190,130,80,.14), inset 0 6px 10px rgba(255,255,255,.35);
+  }
+  .pet .nm{ margin-top:9px; font-size:12.5px; font-weight:550; color:var(--brown-2); letter-spacing:.3px; }
+
+  /* ---------- actions ---------- */
+  .acts{ margin:16px 20px 0; display:flex; gap:11px; flex:0 0 auto; }
+  .btn{
+    flex:1; height:58px; border-radius:29px; display:flex; align-items:center;
+    justify-content:center; gap:7px; font-size:15px; font-weight:650; letter-spacing:.6px;
+  }
+  .btn.primary{
+    color:#fff; background:linear-gradient(140deg,#F8B783 0%, #F09A5C 55%, #EA8B4E 100%);
+    box-shadow:0 16px 26px -14px rgba(224,138,78,.95), inset 0 1px 0 rgba(255,255,255,.45);
+  }
+  .btn.soft{
+    color:var(--mint-ink); background:linear-gradient(140deg,#E4F2E9 0%, #D5EBDF 100%);
+    box-shadow:0 16px 26px -16px rgba(120,170,145,.75), inset 0 1px 0 rgba(255,255,255,.75);
+  }
+  .btn svg{ flex:0 0 auto; }
+
+  /* ---------- community ---------- */
+  .sec{
+    margin:22px 22px 0; display:flex; align-items:baseline; justify-content:space-between;
+    flex:0 0 auto;
+  }
+  .sec b{ font-size:14px; font-weight:650; color:var(--brown-2); letter-spacing:.5px; }
+  .sec span{ font-size:11.5px; color:#BCA795; letter-spacing:.3px; }
+
+  .post{
+    margin:10px 20px 0; padding:11px; border-radius:18px;
+    background:rgba(255,255,255,.72); border:1px solid rgba(255,255,255,.8);
+    box-shadow:0 14px 30px -22px rgba(190,132,84,.6);
+    display:flex; align-items:center; gap:12px; flex:0 0 auto;
+  }
+  .post .ph{ width:82px; height:82px; border-radius:14px; overflow:hidden; flex:0 0 auto; }
+  .post .ph img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .post .tx{ min-width:0; }
+  .post .tx h3{ font-size:15px; font-weight:650; color:var(--brown); letter-spacing:.3px; }
+  .post .tx p{ margin-top:6px; font-size:11.5px; color:#A9927F; letter-spacing:.2px; }
+
+  .event{
+    margin:10px 20px 0; height:82px; border-radius:18px; padding:0 16px;
+    background:linear-gradient(120deg,#E7F3EA 0%, #DCEFE2 60%, #E8F4EC 100%);
+    display:flex; align-items:center; gap:12px; position:relative; overflow:hidden;
+    box-shadow:0 14px 30px -24px rgba(120,170,145,.9);
+    flex:0 0 auto;
+  }
+  .event::after{
+    content:""; position:absolute; right:-20px; top:-30px; width:110px; height:110px;
+    border-radius:50%; background:rgba(255,255,255,.45);
+  }
+  .event .tx h3{ font-size:15px; font-weight:650; color:#37604C; letter-spacing:.3px; }
+  .event .tx p{ margin-top:5px; font-size:11.5px; color:#6E9481; letter-spacing:.2px; }
+
+  .event.sky{
+    background:linear-gradient(120deg,#E6EFF9 0%, #DCE9F6 60%, #E9F2FB 100%);
+    box-shadow:0 14px 30px -24px rgba(120,150,180,.85);
+  }
+  .event.sky::after{ background:rgba(255,255,255,.4); }
+  .event.sky .tx h3{ color:#3D5F80; }
+  .event.sky .tx p{ color:#7B96AF; }
+
+  /* ---------- tab bar ---------- */
+  .tabbar{
+    position:absolute; left:0; right:0; bottom:0; height:80px;
+    padding:9px 14px 0;
+    background:linear-gradient(180deg, rgba(255,251,246,.72), rgba(255,251,246,.94));
+    backdrop-filter:blur(20px);
+    border-top:1px solid rgba(243,164,105,.14);
+    display:flex; justify-content:space-around;
+  }
+  .tab{ width:64px; display:flex; flex-direction:column; align-items:center; gap:4px; }
+  .tab span{ font-size:10.5px; font-weight:550; color:#B7A395; letter-spacing:.4px; }
+  .tab.on span{ color:#E08A4C; }
+  .tab i{ display:flex; }
+  .home-ind{
+    position:absolute; bottom:8px; left:50%; transform:translateX(-50%);
+    width:126px; height:4.5px; border-radius:3px; background:rgba(74,55,40,.22);
+  }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="bg" aria-hidden="true">
+    <div class="g1"></div><div class="g2"></div><div class="g3"></div><div class="g4"></div>
+  </div>
+
+  <div class="screen">
+    <!-- 状态栏 -->
+    <div class="status">
+      <div class="time">17:08</div>
+      <div class="sys">
+        <svg width="17" height="11" viewBox="0 0 17 11" fill="none">
+          <rect x="0" y="7" width="3" height="4" rx="1" fill="#6B5443"/>
+          <rect x="4.5" y="5" width="3" height="6" rx="1" fill="#6B5443"/>
+          <rect x="9" y="2.6" width="3" height="8.4" rx="1" fill="#6B5443"/>
+          <rect x="13.5" y="0.4" width="3" height="10.6" rx="1" fill="#6B5443" opacity=".35"/>
+        </svg>
+        <svg width="15" height="11" viewBox="0 0 15 11" fill="none">
+          <path d="M7.5 9.6a1.35 1.35 0 100-2.7 1.35 1.35 0 000 2.7z" fill="#6B5443"/>
+          <path d="M3.7 5.2a5.6 5.6 0 017.6 0" stroke="#6B5443" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M1.2 2.7a9 9 0 0112.6 0" stroke="#6B5443" stroke-width="1.5" stroke-linecap="round" opacity=".55"/>
+        </svg>
+        <svg width="24" height="11" viewBox="0 0 24 11" fill="none">
+          <rect x="0.6" y="0.9" width="20" height="9.2" rx="3" stroke="#6B5443" stroke-opacity=".45" stroke-width="1.2"/>
+          <rect x="2.3" y="2.6" width="15" height="5.8" rx="1.8" fill="#6B5443"/>
+          <path d="M22.4 3.9v3.2a1.9 1.9 0 000-3.2z" fill="#6B5443" opacity=".5"/>
+        </svg>
+      </div>
+    </div>
+
+    <!-- 定位 + 头像 -->
+    <div class="header">
+      <div class="loc">
+        南宁 · 青秀区
+        <svg width="9" height="6" viewBox="0 0 9 6" fill="none">
+          <path d="M1 1.6L4.5 4.9 8 1.6" stroke="#7C6857" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="me"><img src="pet_buding.png" alt="布丁" /></div>
+    </div>
+
+    <!-- 问候 -->
+    <div class="greet">
+      <h1>下午好</h1>
+      <p>今天想带谁出门</p>
+    </div>
+
+    <!-- 宠物档案 -->
+    <div class="pets">
+      <div class="cap"><b>我的毛孩子</b></div>
+      <div class="prow">
+        <div class="pet">
+          <div class="ava"><img src="pet_buding.png" alt="布丁 金渐层" /></div>
+          <div class="nm">布丁</div>
+        </div>
+        <div class="pet">
+          <div class="ava"><img src="pet_juzi.png" alt="橘子 橘白狸花" /></div>
+          <div class="nm">橘子</div>
+        </div>
+        <div class="pet">
+          <div class="ava"><img src="pet_daxiong.png" alt="大熊 阿拉斯加" /></div>
+          <div class="nm">大熊</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 两个服务入口 -->
+    <div class="acts">
+      <div class="btn primary">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+          <ellipse cx="7.1" cy="6.6" rx="1.85" ry="2.3" fill="#fff" opacity=".95"/>
+          <ellipse cx="12.4" cy="5.6" rx="1.7" ry="2.15" fill="#fff" opacity=".95"/>
+          <ellipse cx="15.6" cy="9.2" rx="1.55" ry="1.95" fill="#fff" opacity=".95"/>
+          <ellipse cx="4.1" cy="10.2" rx="1.55" ry="1.95" fill="#fff" opacity=".95"/>
+          <path d="M9.8 10.4c2.6 0 4.8 1.7 4.8 4 0 1.6-1.2 2.6-2.8 2.6-1 0-1.4-.4-2-.4s-1 .4-2 .4c-1.6 0-2.8-1-2.8-2.6 0-2.3 2.2-4 4.8-4z" fill="#fff" opacity=".95"/>
+        </svg>
+        约遛狗
+      </div>
+      <div class="btn soft">
+        <svg width="19" height="19" viewBox="0 0 20 20" fill="none">
+          <path d="M3.2 8.6h13.6c-.4 3.9-2.9 6.6-6.8 6.6s-6.4-2.7-6.8-6.6z" fill="#5F9078" opacity=".85"/>
+          <path d="M3.2 8.6h13.6" stroke="#3E6B55" stroke-width="1.5" stroke-linecap="round"/>
+          <circle cx="8.1" cy="6" r="1.25" fill="#3E6B55" opacity=".7"/>
+          <circle cx="11.9" cy="6" r="1.25" fill="#3E6B55" opacity=".7"/>
+        </svg>
+        上门喂食
+      </div>
+    </div>
+
+    <!-- 社区 -->
+    <div class="sec"><b>社区</b></div>
+
+    <div class="post">
+      <div class="ph"><img src="community_photo.png" alt="橘子" /></div>
+      <div class="tx">
+        <h3>青秀山散步日记</h3>
+        <p>阿柚 · 南宁 青秀区</p>
+      </div>
+    </div>
+
+    <div class="event">
+      <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+        <circle cx="17" cy="17" r="16" fill="#fff" opacity=".7"/>
+        <ellipse cx="13.1" cy="13.4" rx="2.3" ry="2.8" fill="#7FB79A"/>
+        <ellipse cx="18.6" cy="11.7" rx="2.3" ry="2.9" fill="#7FB79A"/>
+        <ellipse cx="23.2" cy="14.6" rx="2.2" ry="2.7" fill="#7FB79A"/>
+        <path d="M17.6 18.2c2.9 0 5.2 1.9 5.2 4.1 0 1.6-1.3 2.6-2.9 2.6-1 0-1.7-.4-2.3-.4s-1.3.4-2.3.4c-1.6 0-2.9-1-2.9-2.6 0-2.2 2.3-4.1 5.2-4.1z" fill="#7FB79A"/>
+      </svg>
+      <div class="tx">
+        <h3>周末宠物市集</h3>
+        <p>12 月 6 日 · 南湖公园</p>
+      </div>
+    </div>
+    <div class="event sky">
+      <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+        <circle cx="17" cy="17" r="16" fill="#fff" opacity=".72"/>
+        <circle cx="17" cy="12.6" r="3.2" stroke="#6E93B8" stroke-width="1.9"/>
+        <path d="M11 24.4c0-3.2 2.7-5.2 6-5.2s6 2 6 5.2" stroke="#6E93B8" stroke-width="1.9" stroke-linecap="round"/>
+      </svg>
+      <div class="tx">
+        <h3>明早 8:00 有人约大熊</h3>
+        <p>青秀山北门 · 2 人已报名</p>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 底部导航 -->
+  <div class="tabbar">
+    <div class="tab on">
+      <i><svg width="23" height="23" viewBox="0 0 24 24" fill="none">
+        <path d="M4.2 10.4L12 4.1l7.8 6.3v8.2c0 1-.8 1.8-1.8 1.8h-3.3v-5.1h-5.4v5.1H6c-1 0-1.8-.8-1.8-1.8v-8.2z" fill="#EF9155"/>
+      </svg></i>
+      <span>首页</span>
+    </div>
+    <div class="tab">
+      <i><svg width="23" height="23" viewBox="0 0 24 24" fill="none">
+        <path d="M12 20.2s-7.4-4.3-7.4-9.1A4.3 4.3 0 0112 8.7a4.3 4.3 0 017.4 2.4c0 4.8-7.4 9.1-7.4 9.1z" fill="#C6B2A2" opacity=".45"/>
+      </svg></i>
+      <span>社区</span>
+    </div>
+    <div class="tab">
+      <i><svg width="23" height="23" viewBox="0 0 24 24" fill="none">
+        <rect x="3.6" y="3.6" width="7.1" height="7.1" rx="2.2" fill="#C6B2A2" opacity=".45"/>
+        <rect x="13.3" y="3.6" width="7.1" height="7.1" rx="2.2" fill="#C6B2A2" opacity=".45"/>
+        <rect x="3.6" y="13.3" width="7.1" height="7.1" rx="2.2" fill="#C6B2A2" opacity=".45"/>
+        <rect x="13.3" y="13.3" width="7.1" height="7.1" rx="2.2" fill="#C6B2A2" opacity=".45"/>
+      </svg></i>
+      <span>服务</span>
+    </div>
+    <div class="tab">
+      <i><svg width="23" height="23" viewBox="0 0 24 24" fill="none">
+        <circle cx="12" cy="8.4" r="3.6" fill="#C6B2A2" opacity=".45"/>
+        <path d="M4.9 19.6c0-3.4 3.2-5.6 7.1-5.6s7.1 2.2 7.1 5.6" stroke="#C6B2A2" stroke-opacity=".45" stroke-width="2.6" stroke-linecap="round"/>
+      </svg></i>
+      <span>我的</span>
+    </div>
+  </div>
+  <div class="home-ind"></div>
+</div>
+</body>
+</html>

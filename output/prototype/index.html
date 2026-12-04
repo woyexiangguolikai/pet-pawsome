@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#FDF6EC">
+<title>宠爪日常</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="phone">
+  <div class="status">
+    <span id="clock">9:41</span>
+    <span class="sys">
+      <svg width="17" height="11" viewBox="0 0 17 11" fill="none" aria-hidden="true">
+        <rect x="0" y="7.2" width="3" height="3.8" rx="1" fill="currentColor"/>
+        <rect x="4.6" y="5.2" width="3" height="5.8" rx="1" fill="currentColor"/>
+        <rect x="9.2" y="2.8" width="3" height="8.2" rx="1" fill="currentColor"/>
+        <rect x="13.8" y="0.6" width="3" height="10.4" rx="1" fill="currentColor" opacity=".32"/>
+      </svg>
+      <svg width="15" height="11" viewBox="0 0 15 11" fill="none" aria-hidden="true">
+        <circle cx="7.5" cy="8.6" r="1.4" fill="currentColor"/>
+        <path d="M3.9 5.4a5.6 5.6 0 017.2 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M1.4 2.9a9 9 0 0112.2 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>
+      </svg>
+      <svg width="24" height="11" viewBox="0 0 24 11" fill="none" aria-hidden="true">
+        <rect x="0.7" y="1" width="19.6" height="9" rx="3" stroke="currentColor" stroke-opacity=".42" stroke-width="1.1"/>
+        <rect x="2.4" y="2.7" width="14.6" height="5.6" rx="1.7" fill="currentColor"/>
+        <path d="M22.2 4v3a1.9 1.9 0 000-3z" fill="currentColor" opacity=".45"/>
+      </svg>
+    </span>
+  </div>
+
+  <main id="app"><div id="view"></div></main>
+
+  <div id="dock" class="dock" style="display:none"></div>
+  <nav id="tabbar" class="tabbar" aria-label="主导航"></nav>
+
+  <div class="scrim" id="scrim"></div>
+  <section class="sheet" id="sheet" aria-hidden="true"></section>
+
+  <div class="toast" id="toast" role="status"></div>
+  <div class="home-ind"></div>
+</div>
+
+<aside class="demo" id="demo"></aside>
+
+<script src="js/data.js"></script>
+<script src="js/core.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/views/auth.js"></script>
+<script src="js/views/home.js"></script>
+<script src="js/views/me.js"></script>
+<script src="js/views/pets.js"></script>
+<script src="js/views/community.js"></script>
+<script src="js/views/service.js"></script>
+<script src="js/views/order.js"></script>
+<script src="js/views/review.js"></script>
+<script src="js/views/messages.js"></script>
+<script src="js/views/safety.js"></script>
+<script src="js/views/index.js"></script>
+<script>App.boot();</script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+# 依赖
+node_modules/
+package-lock.json
+
+# 运行期数据与上传文件（本地开发用）
+server/data/
+server/.env
+
+# 原型截图（60MB，仅本地保留；验收索引引用其相对路径）
+output/prototype/shots/
+
+# 工具与协作目录
+.workbuddy/
+.finesse/
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+*.log
+
+# 验收脚本临时产物
+tools/_tmp/
+tools/.out/
