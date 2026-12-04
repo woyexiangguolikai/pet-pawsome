@@ -1,0 +1,78 @@
+.edit-body {
+  padding-top: 8rpx;
+}
+
+.avatar-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24rpx 0 36rpx;
+}
+
+.avatar-pick {
+  position: relative;
+  width: 180rpx;
+  height: 180rpx;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+  background: #F6E3CE;
+  overflow: hidden;
+  line-height: 1;
+}
+
+/* 原生 button:not([size=mini]) 的宽度优先级高于单类选择器，这里用双类压住 */
+.avatar-wrap .avatar-pick {
+  width: 180rpx;
+  height: 180rpx;
+}
+
+.avatar-pick::after {
+  border: none;
+}
+
+.avatar-pick .avatar {
+  width: 180rpx;
+  height: 180rpx;
+  font-size: 68rpx;
+  border-radius: 50%;
+}
+
+.avatar-cam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 52rpx;
+  line-height: 52rpx;
+  background: rgba(74, 55, 40, 0.62);
+  color: #FFF7EE;
+  font-size: 22rpx;
+  font-weight: 600;
+  text-align: center;
+}
+
+.avatar-tip {
+  margin-top: 18rpx;
+  font-size: 23rpx;
+  color: var(--faint);
+}
+
+.ph {
+  color: #B8A48F;
+}
+
+.edit-holder {
+  height: 180rpx;
+}
+
+.bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  padding: 20rpx var(--gut) calc(20rpx + env(safe-area-inset-bottom));
+  background: rgba(253, 246, 236, 0.94);
+  border-top: 1px solid var(--line);
+}

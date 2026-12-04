@@ -1,0 +1,53 @@
+.nb {
+  padding-left: 20rpx;
+  padding-right: 20rpx;
+}
+
+.nb-row {
+  display: flex;
+  align-items: center;
+  min-height: 88rpx;
+  padding: 0 20rpx;
+}
+
+.nb-back {
+  width: 76rpx;
+  height: 76rpx;
+  margin-left: -12rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.nb-back-on {
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.nb-chevron {
+  width: 20rpx;
+  height: 20rpx;
+  border-left: 4rpx solid var(--ink-2);
+  border-bottom: 4rpx solid var(--ink-2);
+  transform: rotate(45deg);
+  margin-left: 6rpx;
+}
+
+.nb-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 34rpx;
+  font-weight: 650;
+  letter-spacing: 0.5rpx;
+  color: #3F2E22;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nb-right {
+  display: flex;
+  align-items: center;
+  flex: none;
+}

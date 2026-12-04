@@ -1,0 +1,18 @@
+<view class="page-body" style="padding-top: {{top}}px">
+  <view class="sv-head">
+    <view class="h1">服务</view>
+    <view class="sub sv-sub">遛狗、喂食、上门照看，找同城邻居</view>
+  </view>
+
+  <view class="empty">
+    <view class="empty-title">服务大厅正在开放</view>
+    <view class="empty-desc">发布需求、多人申请与选人流程会在下一批上线。现在可以先完善宠物档案与个人资料。</view>
+    <button class="btn btn-ghost btn-sm sv-btn" bindtap="goPets">查看宠物档案</button>
+  </view>
+
+  <view class="notice">
+    <text>平台只做信息撮合，不提供支付、担保或轨迹追踪；线下沟通时请注意安全。</text>
+  </view>
+
+  <view class="safe-bottom"></view>
+</view>

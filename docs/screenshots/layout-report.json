@@ -1,0 +1,77 @@
+{
+  "width": 375,
+  "pages": [
+    {
+      "page": "01-home-guest",
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false
+    },
+    {
+      "page": "02-home-user",
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false
+    },
+    {
+      "page": "03-login",
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false
+    },
+    {
+      "page": "04-login-error",
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false
+    },
+    {
+      "page": "05-me-guest",
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false
+    },
+    {
+      "page": "06-me-user",
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false
+    },
+    {
+      "page": "07-profile-edit",
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false
+    },
+    {
+      "page": "08-profile-edit-error",
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false
+    },
+    {
+      "page": "09-settings",
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false
+    },
+    {
+      "page": "10-pets-empty",
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false
+    },
+    {
+      "page": "11-community",
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false
+    },
+    {
+      "page": "12-services",
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false
+    }
+  ]
+}

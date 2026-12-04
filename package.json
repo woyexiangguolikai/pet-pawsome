@@ -1,0 +1,18 @@
+{
+  "name": "pet-pawsome",
+  "version": "1.0.0",
+  "private": true,
+  "description": "宠爪日常 · 南宁宠物生活服务小程序（原生小程序 + Node 服务）",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "dev": "node --no-warnings --env-file-if-exists=server/.env server/index.js",
+    "start": "node --no-warnings --env-file-if-exists=server/.env server/index.js",
+    "test": "node --no-warnings --test \"server/test/**/*.test.js\" \"test/client/**/*.test.js\"",
+    "check": "node scripts/check-miniprogram.js",
+    "verify": "npm run check && npm test",
+    "preview": "node scripts/preview/build.js",
+    "preview:shoot": "node scripts/preview/build.js && node scripts/preview/shoot.js"
+  }
+}

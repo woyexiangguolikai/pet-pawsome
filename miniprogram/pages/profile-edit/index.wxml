@@ -1,0 +1,65 @@
+<nav-bar title="编辑资料" back custom-back bind:back="onBackTap"></nav-bar>
+
+<view class="page-body no-tab edit-body">
+  <view wx:if="{{loading}}" class="card">
+    <view class="skeleton" style="width: 45%"></view>
+    <view class="skeleton" style="width: 70%; margin-top: 18rpx"></view>
+  </view>
+
+  <block wx:else>
+    <view class="avatar-wrap">
+      <button class="avatar-pick" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+        <image wx:if="{{avatarUrl}}" class="avatar-img" src="{{avatarUrl}}" mode="aspectFill"></image>
+        <view wx:else class="avatar">{{initial}}</view>
+        <view class="avatar-cam">{{uploading ? '上传中' : '更换'}}</view>
+      </button>
+      <view class="avatar-tip">点头像可从相册或相机选择，支持 PNG / JPG</view>
+    </view>
+
+    <view class="field {{errors.nickname ? 'bad' : ''}}">
+      <view class="field-label">
+        <text>昵称</text>
+        <text class="counter">{{nickLen}}/20</text>
+      </view>
+      <input
+        class="field-input"
+        type="nickname"
+        value="{{nickname}}"
+        placeholder="2–20 个字"
+        placeholder-class="ph"
+        maxlength="20"
+        bindinput="onNickname"
+      />
+    </view>
+    <view wx:if="{{errors.nickname}}" class="field-error">{{errors.nickname}}</view>
+
+    <view class="field {{errors.bio ? 'bad' : ''}}">
+      <view class="field-label">
+        <text>简介</text>
+        <text class="counter">{{bioCount}}/60</text>
+      </view>
+      <textarea
+        class="field-input-area"
+        value="{{bio}}"
+        placeholder="住在哪个区、养了什么，邻居更容易找到你"
+        placeholder-class="ph"
+        maxlength="60"
+        bindinput="onBio"
+        show-confirm-bar="{{false}}"
+      ></textarea>
+    </view>
+    <view wx:if="{{errors.bio}}" class="field-error">{{errors.bio}}</view>
+
+    <view class="notice">
+      <text>昵称与头像会展示在你发布的帖子、需求与评价旁，请勿填写联系方式。</text>
+    </view>
+  </block>
+
+  <view class="edit-holder"></view>
+</view>
+
+<view class="bar">
+  <button class="btn btn-primary btn-block" loading="{{saving}}" disabled="{{saving || uploading}}" bindtap="onSave">
+    {{saving ? '保存中' : '保存'}}
+  </button>
+</view>

@@ -1,0 +1,90 @@
+# 宠爪日常 · 南宁宠物生活服务小程序
+
+同城宠物互助的信息撮合小程序：宠物档案、图文社区、遛狗/喂食需求发布与接单、本单会话、
+履约与评价。**不做支付、担保交易和轨迹追踪**。
+
+- 业务依据：`南宁宠物生活服务小程序_PRD.md`
+- 交互原型（已冻结，只读参照）：`output/prototype/index.html`、`output/prototype/验收索引.md`
+- 开发任务：GitHub Issues #1–#10，执行协议见 `WorkBuddy-开发执行单.md`
+
+## 目录结构
+
+```
+miniprogram/            原生微信小程序（无第三方框架）
+  pages/                首页 / 社区 / 服务 / 我的 / 登录 / 编辑资料 / 设置 / 宠物档案
+  components/nav-bar/   二级页导航栏
+  custom-tab-bar/       自定义四 Tab（图标用视图绘制，不依赖位图）
+  utils/                请求封装、会话与登录、格式化
+  config.js             接口地址与版本
+server/                 Node.js API（零外部依赖：node:http + node:sqlite）
+  src/                  路由、鉴权、校验、微信登录
+  test/                 接口测试（node:test）
+test/client/            小程序页面逻辑测试（自建 wx / Page 桩）
+scripts/                小程序静态校验、离线布局预览
+docs/                   验收记录、布局截图
+output/prototype/       冻结的原型（只读，不参与构建）
+```
+
+## 本地运行
+
+环境：Node.js ≥ 22.5（用到内置 `node:sqlite`）。
+
+服务端与校验脚本**零第三方依赖**，克隆后无需 `npm install`：
+
+```bash
+npm run dev          # 启动 API，默认 http://127.0.0.1:8787
+```
+
+服务端环境变量：
+
+| 变量 | 必填 | 说明 |
+|---|---|---|
+| `WX_APPID` / `WX_SECRET` | 真实登录必填 | 小程序 `code2session` 凭据，**不入库、不提交** |
+| `AUTH_MODE` | 否 | `wx`（默认）或 `mock` |
+| `ALLOW_MOCK_AUTH` | 用 mock 时必填 | 必须为 `1`；且 `NODE_ENV=production` 时进程拒绝启动 |
+| `PORT` / `HOST` | 否 | 默认 `8787` / `127.0.0.1` |
+| `DATA_DIR` | 否 | SQLite 与头像目录，默认 `server/data`（已 gitignore） |
+
+本地没有小程序凭据时：
+
+```bash
+AUTH_MODE=mock ALLOW_MOCK_AUTH=1 npm run dev
+```
+
+此时 `POST /api/auth/login` 用 `code` 派生稳定的 openid，仅用于开发者工具联调。
+`AUTH_MODE=wx` 且未配置凭据时，登录接口返回 `503 WX_NOT_CONFIGURED` 并说明缺哪两个变量。
+
+### 打开小程序
+
+1. 微信开发者工具 → 导入项目 → 选择 `miniprogram/` 目录。
+2. 需要一个可用的 AppID 或测试号（`project.config.json` 的 `appid` 留空，导入时选择）。
+3. 本地接口是 http，需在「详情 → 本地设置」勾选**不校验合法域名**；真机联调须换成已备案 https 域名。
+
+接口地址在 `miniprogram/config.js` 的 `apiBase`。
+
+## 校验与测试
+
+```bash
+npm run check        # 小程序静态校验：页面/TabBar 完整性、事件绑定、组件引用、宽度约束
+npm test             # 44 项自动化测试（接口 29 + 小程序页面逻辑 15）
+npm run verify       # check + test
+npm run preview:shoot  # 375px 离线布局预览 + 截图 + 横向溢出检查
+```
+
+`scripts/preview/` 是**离线布局预览**：把 WXML/WXSS 转译成 HTML 渲染，用于在没有 AppID、
+无法启动模拟器时检查排版与溢出。它不执行页面逻辑，**不能替代开发者工具或真机验收**。
+
+## 已实现（#1）
+
+- 四 Tab 外壳（自定义 TabBar，选中态与页面同步）
+- 微信登录：`wx.login` → `code2session` → 服务端会话 token；失败/拒绝不产生任何写入
+- 游客发起写操作 → 登录页 → 拒绝原路返回 / 授权后回到原入口并继续原动作
+- 个人资料：昵称（2–20 字）、简介（≤60 字）、头像上传（PNG/JPG/WebP ≤2MB）
+- 设置：账号信息、清除缓存、退出登录（服务端撤销会话）
+- 宠物档案：读取接口与空态页（数据模型与授权在 #2 实现）
+
+## 约定
+
+- 不做支付、担保、轨迹定位；不采集通讯录、位置、手机号。
+- 演示身份与模拟权限只能存在于开发态，且必须显式开关；生产路径只接受真实微信登录。
+- 文案中的「建设中/逐步开放」均对应尚未实现的 issue，不伪造入口。

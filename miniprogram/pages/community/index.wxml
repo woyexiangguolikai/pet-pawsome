@@ -1,0 +1,18 @@
+<view class="page-body" style="padding-top: {{top}}px">
+  <view class="cm-head">
+    <view class="h1">社区</view>
+    <view class="sub cm-sub">同城猫狗日常，只看南宁</view>
+  </view>
+
+  <view class="empty">
+    <view class="empty-title">社区还没有开放</view>
+    <view class="empty-desc">图文发布、话题与评论正在建设中。先去看看服务大厅，或回首页完善资料。</view>
+    <button class="btn btn-ghost btn-sm cm-btn" bindtap="goHome">回首页</button>
+  </view>
+
+  <view class="notice">
+    <text>社区内容需登录后浏览与互动；发布内容会经过内容安全检查。</text>
+  </view>
+
+  <view class="safe-bottom"></view>
+</view>

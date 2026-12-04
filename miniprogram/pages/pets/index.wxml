@@ -1,0 +1,40 @@
+<nav-bar title="宠物档案" back></nav-bar>
+
+<view class="page-body no-tab pts-body">
+  <view wx:if="{{loading}}" class="card">
+    <view class="skeleton" style="width: 55%"></view>
+    <view class="skeleton" style="width: 82%; margin-top: 18rpx"></view>
+    <view class="skeleton" style="width: 40%; margin-top: 18rpx"></view>
+  </view>
+
+  <view wx:elif="{{guest}}" class="empty">
+    <view class="empty-title">登录后查看档案</view>
+    <view class="empty-desc">宠物档案包含健康状况、提醒与可见范围，只对本人和获得授权的订单方可见。</view>
+    <button class="btn btn-primary btn-sm pts-btn" bindtap="onLogin">去登录</button>
+  </view>
+
+  <view wx:elif="{{error}}" class="empty">
+    <view class="empty-title">加载失败</view>
+    <view class="empty-desc">{{error}}</view>
+    <button class="btn btn-ghost btn-sm pts-btn" bindtap="onRetry">重试</button>
+  </view>
+
+  <view wx:elif="{{items.length === 0}}" class="empty">
+    <view class="empty-title">还没有宠物档案</view>
+    <view class="empty-desc">多宠档案、健康资料与按单授权正在建设中，完成后可在这里添加第一只宠物。</view>
+  </view>
+
+  <view wx:else class="rows">
+    <view wx:for="{{items}}" wx:key="id" class="row">
+      <view class="row-main">
+        <view class="row-title">{{item.name}}</view>
+        <view class="row-desc">{{item.breed}}</view>
+      </view>
+      <view class="row-arrow"></view>
+    </view>
+  </view>
+
+  <view class="notice">
+    <text>档案默认仅自己可见；接单方只有在订单内获得授权后才能查看健康摘要。</text>
+  </view>
+</view>

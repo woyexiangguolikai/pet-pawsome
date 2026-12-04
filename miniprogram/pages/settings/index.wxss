@@ -1,0 +1,29 @@
+.st-body {
+  padding-top: 0;
+}
+
+.st-val {
+  max-width: 380rpx;
+  font-size: 26rpx;
+  color: var(--dim);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-on {
+  background: var(--field);
+}
+
+.st-logout {
+  margin-top: 48rpx;
+}
+
+.st-foot {
+  margin-top: 32rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: var(--faint);
+  line-height: 1.6;
+}

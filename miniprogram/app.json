@@ -1,0 +1,35 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/community/index",
+    "pages/services/index",
+    "pages/me/index",
+    "pages/login/index",
+    "pages/profile-edit/index",
+    "pages/settings/index",
+    "pages/pets/index"
+  ],
+  "window": {
+    "navigationStyle": "custom",
+    "backgroundColor": "#FDF6EC",
+    "backgroundTextStyle": "dark",
+    "backgroundColorTop": "#FDF6EC",
+    "backgroundColorBottom": "#FDF6EC"
+  },
+  "tabBar": {
+    "custom": true,
+    "color": "#8A7561",
+    "selectedColor": "#4A3728",
+    "backgroundColor": "#FFFCF7",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/home/index", "text": "首页" },
+      { "pagePath": "pages/community/index", "text": "社区" },
+      { "pagePath": "pages/services/index", "text": "服务" },
+      { "pagePath": "pages/me/index", "text": "我的" }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

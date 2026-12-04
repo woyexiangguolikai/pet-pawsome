@@ -1,0 +1,71 @@
+<view class="page-body" style="padding-top: {{top}}px">
+  <view class="top">
+    <view>
+      <view class="hello">{{greet}}<text wx:if="{{user}}">，{{user.nickname}}</text></view>
+      <view class="sub">南宁 · 今天适合遛一圈</view>
+    </view>
+  </view>
+
+  <view wx:if="{{loading}}" class="card">
+    <view class="skeleton" style="width: 40%"></view>
+    <view class="skeleton" style="width: 72%; margin-top: 18rpx"></view>
+  </view>
+
+  <block wx:else>
+    <!-- 主卡：游客 → 登录；已登录 → 资料 -->
+    <view class="hero card">
+      <view class="hero-k">{{user ? (user.profileCompleted ? '资料已就绪' : '还差一步') : '开始使用'}}</view>
+      <view class="h1 hero-t">
+        {{user ? (user.profileCompleted ? '你好，' + user.nickname : '设置昵称和头像') : '记录每一只宠物的日常'}}
+      </view>
+      <view class="sub hero-d">
+        {{user ? (user.profileCompleted ? '宠物档案、健康资料与服务记录会陆续在这里出现' : '邻居通过昵称和头像认出你，档案与需求都会署这个名字') : '登录后可保存宠物档案、健康资料与服务记录，仅用于识别你的账号'}}
+      </view>
+      <button class="btn btn-primary hero-btn" bindtap="onPrimary">
+        {{user ? (user.profileCompleted ? '编辑资料' : '完善资料') : '微信一键登录'}}
+      </button>
+      <view wx:if="{{!user}}" class="hero-note">不会获取通讯录、位置或手机号</view>
+    </view>
+
+    <!-- 统计 -->
+    <view wx:if="{{user}}" class="stats">
+      <view class="stat">
+        <view class="stat-n">{{stats.pets}}</view>
+        <view class="stat-k">宠物</view>
+      </view>
+      <view class="stat">
+        <view class="stat-n">{{stats.requests}}</view>
+        <view class="stat-k">发布</view>
+      </view>
+      <view class="stat">
+        <view class="stat-n">{{stats.posts}}</view>
+        <view class="stat-k">帖子</view>
+      </view>
+    </view>
+
+    <view class="sec">
+      <view class="sec-title">去哪看看</view>
+    </view>
+
+    <view class="quick">
+      <view class="qcard" bindtap="goServices" hover-class="qcard-on">
+        <view class="qcard-badge">服务</view>
+        <view class="qcard-t">找邻居帮忙</view>
+        <view class="qcard-d">遛狗、喂食、上门照看</view>
+        <view class="qcard-go">进入服务大厅</view>
+      </view>
+      <view class="qcard" bindtap="goCommunity" hover-class="qcard-on">
+        <view class="qcard-badge qcard-badge-mint">社区</view>
+        <view class="qcard-t">看看邻居的猫狗</view>
+        <view class="qcard-d">日常、经验与同城话题</view>
+        <view class="qcard-go">进入社区</view>
+      </view>
+    </view>
+
+    <view class="notice">
+      <text>本版本先开放账号与页面框架；宠物档案、社区内容与服务撮合按模块逐步开放。</text>
+    </view>
+  </block>
+
+  <view class="safe-bottom"></view>
+</view>
