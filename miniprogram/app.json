@@ -13,7 +13,8 @@
     "pages/pets/index",
     "pages/pet-edit/index",
     "pages/request-edit/index",
-    "pages/request-detail/index"
+    "pages/request-detail/index",
+    "pages/order-chat/index"
   ],
   "window": {
     "navigationStyle": "custom",

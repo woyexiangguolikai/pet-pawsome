@@ -141,6 +141,10 @@ Page({
     });
   },
 
+  openChat() {
+    wx.navigateTo({ url: `/pages/order-chat/index?id=${this.data.id}` });
+  },
+
   onBack() {
     wx.navigateBack();
   }

@@ -31,6 +31,7 @@ function createHarness(options = {}) {
   const routes = options.routes || {};
   const storage = { ...(options.storage || {}) };
   let modalAnswer = options.modalAnswer !== false;
+  let sheetAnswer = options.sheetAnswer === undefined ? 0 : options.sheetAnswer;
   let loginCode = options.loginCode || 'mock:alice';
 
   const calls = {
@@ -41,6 +42,7 @@ function createHarness(options = {}) {
     switchTab: [],
     toast: [],
     modal: [],
+    sheet: [],
     login: 0,
     loading: 0
   };
@@ -104,6 +106,16 @@ function createHarness(options = {}) {
     showModal(opts) {
       calls.modal.push(opts.title);
       setImmediate(() => { if (opts.success) opts.success({ confirm: modalAnswer, cancel: !modalAnswer }); });
+    },
+    showActionSheet(opts) {
+      calls.sheet.push(opts.itemList || []);
+      setImmediate(() => {
+        if (sheetAnswer < 0) {
+          if (opts.fail) opts.fail({ errMsg: 'showActionSheet:fail cancel' });
+        } else if (opts.success) {
+          opts.success({ tapIndex: sheetAnswer });
+        }
+      });
     },
     getFileSystemManager() {
       return {
@@ -182,7 +194,7 @@ function createHarness(options = {}) {
     return flush(3);
   }
 
-  return { load, wx, app, calls, storage, emitted, held, release, mp: MP, setModalAnswer: (v) => { modalAnswer = v; }, setLoginCode: (v) => { loginCode = v; } };
+  return { load, wx, app, calls, storage, emitted, held, release, mp: MP, setModalAnswer: (v) => { modalAnswer = v; }, setSheetAnswer: (v) => { sheetAnswer = v; }, setLoginCode: (v) => { loginCode = v; } };
 }
 
 /** 等待若干轮 microtask/宏任务，让 setImmediate 链路跑完 */

@@ -70,6 +70,10 @@
 
     <view wx:if="{{actionError}}" class="field-error">{{actionError}}</view>
 
+    <view wx:if="{{(viewer === 'owner' || viewer === 'provider') && request.status !== 'open'}}" class="rd-actions">
+      <button class="btn btn-primary btn-block" bindtap="openChat">打开订单会话</button>
+    </view>
+
     <view class="notice">
       <text>平台不收款、不担保。地址与联系方式请只在确认后交换。</text>
     </view>

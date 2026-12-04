@@ -1,0 +1,84 @@
+<nav-bar title="订单会话" back></nav-bar>
+
+<view class="page-body no-tab oc-body" style="padding-top: {{top}}px">
+  <view wx:if="{{error}}" class="empty">
+    <view class="empty-title">没能进入会话</view>
+    <view class="empty-desc">{{error}}</view>
+  </view>
+
+  <view wx:elif="{{loading}}" class="skeleton oc-skeleton"></view>
+
+  <block wx:else>
+    <view class="card oc-head">
+      <view class="oc-head-row">
+        <text class="oc-type">{{order.serviceLabel}} · {{order.serviceDate}}</text>
+        <text class="tag">{{order.statusLabel}}</text>
+      </view>
+      <view class="oc-line dim">{{order.district}} {{order.areaText}} · ¥{{order.price}}/次 · {{order.petName || '宠物'}}</view>
+      <view class="oc-line dim">平台不收款、不担保，费用与交接请线下完成。</view>
+    </view>
+
+    <view wx:if="{{session.readOnly}}" class="oc-banner">
+      {{order.terminal ? '订单已结束：会话只读，详细地址已关闭。' : '当前会话只读。'}}
+    </view>
+
+    <view wx:if="{{blocked}}" class="oc-banner">
+      你们之间存在拉黑关系：本单仍可沟通，但不会再建立新会话。
+    </view>
+
+    <view wx:if="{{address.shared && order.terminal === false}}" class="card oc-address">
+      <view class="oc-address-title">地址卡</view>
+      <view class="oc-line dim">{{address.level === 'detail' ? '已分享详细地址' : '已分享到小区/地标'}}</view>
+      <view wx:if="{{viewer === 'owner'}}" class="oc-actions">
+        <button class="btn btn-ghost btn-sm" bindtap="revokeAddress">撤回地址</button>
+      </view>
+    </view>
+
+    <view class="card oc-health">
+      <view class="oc-address-title">照护摘要</view>
+      <block wx:if="{{healthSummary}}">
+        <view wx:for="{{healthSummary.fields}}" wx:key="key" class="oc-line">
+          <text class="oc-health-label">{{item.label}}：</text>
+          <text wx:if="{{item.provided}}">{{item.text || '未填写'}}</text>
+          <text wx:else class="dim">未提供</text>
+        </view>
+        <view class="oc-line dim">仅本单可见；终态 24 小时后自动失效。</view>
+      </block>
+      <block wx:else>
+        <view class="oc-line dim">{{health.code === 'GRANT_REVOKED' ? '主人已撤回授权，后续不可查看。' : health.code === 'GRANT_EXPIRED' ? '授权已到期，后续不可查看。' : health.code === 'EMPTY' ? '主人还没有填写照护摘要。' : '主人还没有授权健康摘要。'}}</view>
+      </block>
+      <view wx:if="{{viewer === 'owner' && order.terminal === false}}" class="oc-actions">
+        <button class="btn btn-ghost btn-sm" bindtap="shareAddress">发送/更新地址</button>
+      </view>
+    </view>
+
+    <view class="oc-list">
+      <view wx:for="{{messages}}" wx:key="id" class="oc-item {{item.senderId === myId ? 'mine' : ''}}">
+        <view wx:if="{{item.kind === 'address'}}" class="oc-address-card">
+          <view class="oc-address-title">{{item.address.closed ? '地址卡（已关闭）' : '地址卡'}}</view>
+          <view class="oc-line dim">{{item.address.areaText}}</view>
+          <view wx:if="{{item.address.text}}" class="oc-line">{{item.address.text}}</view>
+          <view class="oc-line dim">{{item.address.notice}}</view>
+        </view>
+        <view wx:else class="oc-bubble">{{item.text}}</view>
+        <view class="oc-time">{{item.createdAt}}</view>
+      </view>
+      <view wx:if="{{!messages.length}}" class="oc-empty">还没有消息，先打个招呼吧。</view>
+    </view>
+
+    <view wx:if="{{actionError}}" class="oc-error">{{actionError}}</view>
+
+    <view wx:if="{{session.canSend}}" class="oc-footer">
+      <input class="oc-input" placeholder="说点什么，别发支付凭证" value="{{input}}" bindinput="onInput" confirm-type="send" bindconfirm="send" maxlength="1000" />
+      <button class="btn btn-primary btn-sm" loading="{{sending}}" bindtap="send">发送</button>
+    </view>
+    <view wx:else class="oc-footer oc-footer-ro">会话只读，不能再发送消息</view>
+
+    <view class="oc-more">
+      <text class="oc-more-link" bindtap="report">举报</text>
+      <text class="oc-more-link" bindtap="blockPeer">加入黑名单</text>
+    </view>
+
+    <view class="oc-safe"></view>
+  </block>
+</view>
