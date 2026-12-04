@@ -17,6 +17,7 @@
 const crypto = require('node:crypto');
 const { HttpError, sendJson, readBody } = require('./http');
 const { authenticate, newUserId } = require('./auth');
+const { readSealedAddress } = require('./requests');
 
 const ACTIVE_LIMIT = 20;
 const GRANT_TTL_MS = 24 * 60 * 60 * 1000;
@@ -692,7 +693,10 @@ function registerPets(router, deps) {
       applicantStatus: app ? app.status : null
     };
     if (isOwner) {
-      payload.address = reqRow.address;
+      // #4 起详细地址加密存储：本路由只做角色判定，解密交给 requests.js 的保险箱
+      payload.address = reqRow.address_sealed
+        ? readSealedAddress(config, reqRow.address_sealed)
+        : reqRow.address;
       payload.pet = pet ? { id: pet.id, birthday: pet.birthday, weightKg: pet.weight_kg } : null;
     }
     sendJson(ctx.res, 200, { request: payload, viewer: isOwner ? 'owner' : 'applicant' });

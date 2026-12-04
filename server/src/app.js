@@ -17,6 +17,7 @@ const {
 } = require('./auth');
 const { validateProfile, charLength } = require('./validate');
 const { registerPets } = require('./pets');
+const { registerRequests } = require('./requests');
 
 const IMAGE_SIGNATURES = [
   { ext: 'png', test: (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
@@ -188,6 +189,9 @@ function createApp(overrides = {}) {
 
   // DEV02：多宠档案、健康资料与按单授权（路由与表结构见 pets.js）
   registerPets(router, { db, tx, config, nowMs, nowIso });
+
+  // DEV04：需求发布、申请与原子选人（路由与表结构见 requests.js）
+  registerRequests(router, { db, tx, config, nowMs, nowIso });
 
   /* ----------------------------- 静态头像 ----------------------------- */
 

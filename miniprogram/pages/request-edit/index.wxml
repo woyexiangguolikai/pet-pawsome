@@ -1,0 +1,123 @@
+<nav-bar title="发布需求" back bind:back="onBack"></nav-bar>
+
+<view class="page-body no-tab re-body" style="padding-top: {{top}}px">
+  <view class="re-seg">
+    <view class="re-seg-item {{serviceType === 'dog_walking' ? 'on' : ''}}" data-type="dog_walking" bindtap="onType">遛狗</view>
+    <view class="re-seg-item {{serviceType === 'cat_feeding' ? 'on' : ''}}" data-type="cat_feeding" bindtap="onType">上门喂食</view>
+  </view>
+
+  <view class="field {{errors.petId ? 'bad' : ''}}">
+    <view class="field-label"><text>宠物</text></view>
+    <picker wx:if="{{pets.length}}" range="{{petLabels}}" value="{{petIndex}}" bindchange="onPet">
+      <view class="field-input">{{petIndex >= 0 ? petLabels[petIndex] : '请选择'}}</view>
+    </picker>
+    <view wx:else class="field-input dim">先到「我的宠物」建一份档案</view>
+  </view>
+  <view wx:if="{{errors.petId}}" class="field-error">{{errors.petId}}</view>
+
+  <view class="field {{errors.serviceDate ? 'bad' : ''}}">
+    <view class="field-label"><text>服务日期</text></view>
+    <picker mode="date" value="{{serviceDate}}" start="{{today}}" bindchange="onDate">
+      <view class="field-input">{{serviceDate || '请选择'}}</view>
+    </picker>
+  </view>
+  <view wx:if="{{errors.serviceDate}}" class="field-error">{{errors.serviceDate}}</view>
+
+  <view class="field {{errors.startTime || errors.endTime ? 'bad' : ''}}">
+    <view class="field-label"><text>时间段</text></view>
+    <view class="re-pair">
+      <picker mode="time" value="{{startTime}}" bindchange="onStart">
+        <view class="field-input">{{startTime}}</view>
+      </picker>
+      <text class="dim">至</text>
+      <picker mode="time" value="{{endTime}}" bindchange="onEnd">
+        <view class="field-input">{{endTime}}</view>
+      </picker>
+    </view>
+  </view>
+  <view wx:if="{{errors.startTime}}" class="field-error">{{errors.startTime}}</view>
+  <view wx:if="{{errors.endTime}}" class="field-error">{{errors.endTime}}</view>
+
+  <view class="field {{errors.district ? 'bad' : ''}}">
+    <view class="field-label"><text>行政区</text></view>
+    <picker range="{{districtLabels}}" value="{{districtIndex}}" bindchange="onDistrict">
+      <view class="field-input">{{districtIndex >= 0 ? districtLabels[districtIndex] : '请选择'}}</view>
+    </picker>
+  </view>
+  <view wx:if="{{errors.district}}" class="field-error">{{errors.district}}</view>
+
+  <view class="field {{errors.areaText ? 'bad' : ''}}">
+    <view class="field-label"><text>模糊地点</text></view>
+    <input class="field-input" value="{{areaText}}" data-key="areaText" bindinput="onInput" placeholder="如 青秀山北门" placeholder-class="ph" />
+  </view>
+  <view wx:if="{{errors.areaText}}" class="field-error">{{errors.areaText}}</view>
+
+  <view class="field {{errors.address ? 'bad' : ''}}">
+    <view class="field-label">
+      <text>详细地址</text>
+      <text class="counter">仅选中的接单方可见</text>
+    </view>
+    <textarea class="field-input-area" value="{{address}}" data-key="address" bindinput="onInput" maxlength="120" placeholder="南宁市…（含小区与门牌）" placeholder-class="ph" show-confirm-bar="{{false}}"></textarea>
+  </view>
+  <view wx:if="{{errors.address}}" class="field-error">{{errors.address}}</view>
+
+  <view class="field {{errors.price ? 'bad' : ''}}">
+    <view class="field-label"><text>单次价格</text></view>
+    <input class="field-input" type="digit" value="{{price}}" data-key="price" bindinput="onInput" placeholder="元，0 表示无偿" placeholder-class="ph" />
+  </view>
+  <view wx:if="{{errors.price}}" class="field-error">{{errors.price}}</view>
+
+  <view wx:if="{{serviceType === 'dog_walking'}}">
+    <view class="field {{errors.dogSize ? 'bad' : ''}}">
+      <view class="field-label"><text>犬只体型</text></view>
+      <picker range="{{dogSizes}}" value="{{dogSizeIndex}}" bindchange="onDogSize">
+        <view class="field-input">{{dogSizeIndex >= 0 ? dogSizes[dogSizeIndex] : '请选择'}}</view>
+      </picker>
+    </view>
+    <view wx:if="{{errors.dogSize}}" class="field-error">{{errors.dogSize}}</view>
+
+    <view class="field {{errors.leashNote ? 'bad' : ''}}">
+      <view class="field-label"><text>牵引注意</text></view>
+      <input class="field-input" value="{{leashNote}}" data-key="leashNote" bindinput="onInput" maxlength="200" placeholder="如 需短牵引、怕大型犬" placeholder-class="ph" />
+    </view>
+    <view wx:if="{{errors.leashNote}}" class="field-error">{{errors.leashNote}}</view>
+  </view>
+
+  <view wx:else>
+    <view class="field {{errors.feedTimes ? 'bad' : ''}}">
+      <view class="field-label"><text>喂食次数</text></view>
+      <input class="field-input" type="number" value="{{feedTimes}}" data-key="feedTimes" bindinput="onInput" placeholder="1–6 次" placeholder-class="ph" />
+    </view>
+    <view wx:if="{{errors.feedTimes}}" class="field-error">{{errors.feedTimes}}</view>
+
+    <view class="field {{errors.portion ? 'bad' : ''}}">
+      <view class="field-label"><text>每餐份量</text></view>
+      <input class="field-input" value="{{portion}}" data-key="portion" bindinput="onInput" maxlength="100" placeholder="如 80g 湿粮 + 清水" placeholder-class="ph" />
+    </view>
+    <view wx:if="{{errors.portion}}" class="field-error">{{errors.portion}}</view>
+
+    <view class="field {{errors.handover ? 'bad' : ''}}">
+      <view class="field-label"><text>入户交接</text></view>
+      <input class="field-input" value="{{handover}}" data-key="handover" bindinput="onInput" maxlength="200" placeholder="如 密码锁，钥匙在鞋柜" placeholder-class="ph" />
+    </view>
+    <view wx:if="{{errors.handover}}" class="field-error">{{errors.handover}}</view>
+  </view>
+
+  <view class="field">
+    <view class="field-label"><text>备注</text></view>
+    <textarea class="field-input-area" value="{{notes}}" data-key="notes" bindinput="onInput" maxlength="500" placeholder="选填" placeholder-class="ph" show-confirm-bar="{{false}}"></textarea>
+  </view>
+
+  <view wx:if="{{price === '0' && !freeConfirmed}}" class="field re-free">
+    <view class="field-label"><text>确认是无偿服务</text></view>
+    <switch checked="{{freeConfirmed}}" color="#D2603F" bindchange="onFree"></switch>
+  </view>
+
+  <view wx:if="{{errors.form}}" class="field-error">{{errors.form}}</view>
+
+  <view class="re-holder"></view>
+</view>
+
+<view class="re-bar">
+  <button class="btn btn-primary btn-block" loading="{{saving}}" disabled="{{pets.length === 0}}" bindtap="submit">发布</button>
+</view>

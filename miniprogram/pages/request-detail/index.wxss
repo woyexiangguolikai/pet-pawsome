@@ -1,0 +1,75 @@
+.rd-body {
+  padding-top: 8rpx;
+}
+
+.rd-main {
+  padding: var(--card-pad);
+}
+
+.rd-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.rd-type {
+  font-size: 34rpx;
+  font-weight: 650;
+  color: #3F2E22;
+}
+
+.rd-price {
+  font-size: 32rpx;
+  font-weight: 650;
+  color: var(--coral);
+}
+
+.rd-line {
+  margin-top: 10rpx;
+  font-size: 26rpx;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+
+.rd-title {
+  font-size: 28rpx;
+  font-weight: 650;
+  color: #3F2E22;
+  margin-bottom: 6rpx;
+}
+
+.rd-app {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 20rpx 0;
+  border-top: 1rpx solid var(--line);
+}
+
+.rd-app:first-of-type {
+  border-top: 0;
+}
+
+.rd-app-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.rd-app-name {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #3F2E22;
+}
+
+.rd-apply {
+  margin-top: 20rpx;
+}
+
+.rd-actions {
+  margin-top: 28rpx;
+}
+
+.rd-skeleton {
+  height: 320rpx;
+  border-radius: 24rpx;
+}

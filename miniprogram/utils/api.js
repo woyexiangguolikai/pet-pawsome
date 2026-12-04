@@ -56,5 +56,6 @@ module.exports = {
   request,
   get: (path, options) => request(path, { ...options, method: 'GET' }),
   post: (path, data, options) => request(path, { ...options, method: 'POST', data }),
-  patch: (path, data, options) => request(path, { ...options, method: 'PATCH', data })
+  patch: (path, data, options) => request(path, { ...options, method: 'PATCH', data }),
+  del: (path, options) => request(path, { ...options, method: 'DELETE' })
 };
