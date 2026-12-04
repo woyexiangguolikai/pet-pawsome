@@ -15,6 +15,7 @@ const {
   issueSession, authenticate, revokeSession, toPublicUser, newUserId
 } = require('./auth');
 const { validateProfile, charLength } = require('./validate');
+const { registerSafety } = require('./safety');
 
 const IMAGE_SIGNATURES = [
   { ext: 'png', test: (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
@@ -38,7 +39,9 @@ function createApp(overrides = {}) {
   const router = createRouter();
   fs.mkdirSync(config.uploadDir, { recursive: true });
 
-  const nowIso = () => new Date().toISOString();
+  const clock = typeof overrides.now === 'function' ? overrides.now : () => Date.now();
+  const nowMs = () => clock();
+  const nowIso = () => new Date(nowMs()).toISOString();
 
   /* ----------------------------- 路由 ----------------------------- */
 
@@ -108,6 +111,9 @@ function createApp(overrides = {}) {
     sendJson(ctx.res, 200, { user });
   });
 
+  // DEV08：内容安全、举报、拉黑与注销（路由与表结构见 safety.js）
+  const safety = registerSafety(router, { db, config, nowMs, nowIso });
+
   router.add('GET', '/api/me', async (ctx) => {
     const { user } = authenticate(db, ctx.req);
     sendJson(ctx.res, 200, { user, stats: { pets: 0, requests: 0, posts: 0 } });
@@ -119,6 +125,15 @@ function createApp(overrides = {}) {
     const parsed = validateProfile(body);
     if (!parsed.ok) {
       throw new HttpError(400, 'VALIDATION_FAILED', '资料填写有误，请检查后重试', parsed.fields);
+    }
+
+    // 内容安全闸门：命中即拒绝写入，旧值天然保留（产品决定 Q3）
+    const guard = safety.guardProfile(user, parsed.patch);
+    if (guard) {
+      throw new HttpError(guard.status, guard.code, guard.message, {
+        ...guard.fields,
+        effectiveNickname: guard.effectiveNickname
+      });
     }
 
     const sets = [];
@@ -236,6 +251,7 @@ function createApp(overrides = {}) {
     config,
     db,
     server,
+    sweep: () => safety.sweep(),
     close() {
       try { db.close(); } catch { /* 已关闭 */ }
     }

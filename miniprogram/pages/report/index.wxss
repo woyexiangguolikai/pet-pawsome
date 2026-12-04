@@ -1,0 +1,75 @@
+.rp-body {
+  padding-top: 8rpx;
+}
+
+.rp-pick {
+  color: #3a2b20;
+  line-height: 1.5;
+}
+
+.rp-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+}
+
+.rp-shot {
+  position: relative;
+  width: 160rpx;
+  height: 160rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+}
+
+.rp-img {
+  width: 160rpx;
+  height: 160rpx;
+}
+
+.rp-del {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 40rpx;
+  height: 40rpx;
+  line-height: 36rpx;
+  text-align: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+  font-size: 28rpx;
+}
+
+.rp-add {
+  width: 160rpx;
+  height: 160rpx;
+  border-radius: 16rpx;
+  border: 1rpx dashed #d8c7b1;
+  color: #b3a08a;
+  font-size: 52rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rp-tip {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: #8a7561;
+}
+
+.rp-holder {
+  height: 160rpx;
+}
+
+.rp-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 16rpx 20rpx calc(16rpx + env(safe-area-inset-bottom));
+  background: rgba(253, 246, 236, 0.94);
+}
+
+.rp-submit {
+  width: 100%;
+}

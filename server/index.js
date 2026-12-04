@@ -14,6 +14,12 @@ const server = app.server.listen(port, host, () => {
   }
 });
 
+// 内容检测重试调度：第 1/5/30 分钟由 jobs.next_at 决定是否到期，这里只负责唤醒
+const sweeper = setInterval(() => {
+  app.sweep().catch((err) => console.error('[api] sweep failed:', err && err.message));
+}, 30000);
+if (sweeper.unref) sweeper.unref();
+
 function shutdown(signal) {
   console.log(`[api] ${signal} 收到，正在关闭`);
   server.close(() => {

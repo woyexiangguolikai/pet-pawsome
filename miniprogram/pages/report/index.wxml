@@ -1,0 +1,50 @@
+<nav-bar title="举报" back bind:back="onBack"></nav-bar>
+
+<view class="page-body no-tab rp-body">
+  <view wx:if="{{done}}" class="empty">
+    <view class="empty-title">{{deduped ? '已收到你的补充' : '已提交'}}</view>
+    <view class="empty-desc">{{deduped ? '同一对象 24 小时内不重复建单，可在原单继续补充证据。' : '处理结果会通过通知告知，不会向对方披露你的身份。'}}</view>
+  </view>
+
+  <block wx:else>
+    <view class="field {{errors.reason ? 'bad' : ''}}">
+      <view class="field-label"><text>原因</text></view>
+      <picker range="{{reasons}}" value="{{reasonIndex < 0 ? 0 : reasonIndex}}" bindchange="onReason">
+        <view class="field-input rp-pick">{{reasonIndex < 0 ? '请选择' : reasons[reasonIndex]}}</view>
+      </picker>
+    </view>
+    <view wx:if="{{errors.reason}}" class="field-error">{{errors.reason}}</view>
+
+    <view class="field {{errors.note ? 'bad' : ''}}">
+      <view class="field-label">
+        <text>补充说明</text>
+        <text class="counter">{{noteLen}}/300</text>
+      </view>
+      <textarea class="field-input-area" value="{{note}}" placeholder="选填" placeholder-class="ph" maxlength="300" bindinput="onNote" show-confirm-bar="{{false}}"></textarea>
+    </view>
+    <view wx:if="{{errors.note}}" class="field-error">{{errors.note}}</view>
+
+    <view class="field">
+      <view class="field-label">
+        <text>证据</text>
+        <text class="counter">{{evidence.length}}/3</text>
+      </view>
+      <view class="rp-shots">
+        <view wx:for="{{evidence}}" wx:key="*this" class="rp-shot">
+          <image class="rp-img" src="{{item}}" mode="aspectFill"></image>
+          <text class="rp-del" data-index="{{index}}" bindtap="onRemoveEvidence">×</text>
+        </view>
+        <view wx:if="{{evidence.length < 3}}" class="rp-add" bindtap="onAddEvidence">+</view>
+      </view>
+    </view>
+    <view wx:if="{{errors.evidence}}" class="field-error">{{errors.evidence}}</view>
+
+    <view class="rp-tip">仅你与获分派的处理人员可查看证据原图，不会向被举报人披露。</view>
+  </block>
+
+  <view class="rp-holder"></view>
+</view>
+
+<view wx:if="{{!done}}" class="rp-bar">
+  <button class="btn btn-primary rp-submit" loading="{{submitting}}" bindtap="onSubmit">提交举报</button>
+</view>
