@@ -1,5 +1,6 @@
 'use strict';
 
+const { registerSafety } = require('./safety');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -15,7 +16,6 @@ const {
   issueSession, authenticate, revokeSession, toPublicUser, newUserId
 } = require('./auth');
 const { validateProfile, charLength } = require('./validate');
-const { registerSafety } = require('./safety');
 
 const IMAGE_SIGNATURES = [
   { ext: 'png', test: (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },

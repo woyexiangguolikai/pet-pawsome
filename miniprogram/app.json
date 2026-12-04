@@ -7,8 +7,8 @@
     "pages/login/index",
     "pages/profile-edit/index",
     "pages/settings/index",
-    "pages/pets/index",
-    "pages/report/index"
+    "pages/report/index",
+    "pages/pets/index"
   ],
   "window": {
     "navigationStyle": "custom",

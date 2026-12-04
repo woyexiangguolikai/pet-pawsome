@@ -16,13 +16,7 @@ const DEFAULTS = {
   wxSecret: '',
   sessionTtlDays: 30,
   maxAvatarBytes: 2 * 1024 * 1024,
-  requestTimeoutMs: 8000,
-  // 内容检测：单次 10s 超时；首次失败后第 1/5/30 分钟各重试一次（产品决定 Q1）
-  moderation: {
-    timeoutMs: 10000,
-    retryPlanMs: [60 * 1000, 5 * 60 * 1000, 30 * 60 * 1000],
-    provider: null
-  }
+  requestTimeoutMs: 8000
 };
 
 function loadConfig(env = process.env, overrides = {}) {
