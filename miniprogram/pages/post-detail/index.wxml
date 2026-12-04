@@ -1,0 +1,67 @@
+<nav-bar title="详情" back bind:back="onBack"></nav-bar>
+
+<view class="page-body no-tab pd-body" style="padding-top: {{top}}px">
+  <view wx:if="{{error}}" class="empty">
+    <view class="empty-title">没能加载</view>
+    <view class="empty-desc">{{error}}</view>
+  </view>
+
+  <view wx:elif="{{loading}}" class="skeleton pd-skeleton"></view>
+
+  <block wx:else>
+    <view wx:if="{{review}}" class="notice">
+      <text>{{review.state === 'blocked' ? '发布未通过，仅你自己可见' : review.state === 'unavailable' ? '检测暂不可用，未发布' : '审核中，仅你自己可见'}}</text>
+    </view>
+
+    <view class="pd-author">
+      <image wx:if="{{post.author.avatarUrl}}" class="avatar-img pd-avatar" src="{{post.author.avatarUrl}}" mode="aspectFill"></image>
+      <view wx:else class="avatar pd-avatar">{{post.author.nickname[0]}}</view>
+      <text class="pd-name">{{post.author.nickname}}</text>
+    </view>
+
+    <view wx:if="{{post.text}}" class="pd-text">{{post.text}}</view>
+
+    <view wx:if="{{post.images.length}}" class="pd-grid">
+      <image wx:for="{{post.images}}" wx:for-item="img" wx:key="url" class="pd-img" src="{{img.url}}" mode="aspectFill"></image>
+    </view>
+
+    <view wx:if="{{post.topics.length}}" class="pd-topics">
+      <text wx:for="{{post.topics}}" wx:for-item="t" wx:key="slug" class="tag">#{{t.title}}</text>
+    </view>
+
+    <view class="pd-actions">
+      <view class="pd-act {{post.liked ? 'on' : ''}}" bindtap="toggleLike">{{post.liked ? '已赞' : '赞'}} {{post.likeCount}}</view>
+      <view class="pd-act {{post.favorited ? 'on' : ''}}" bindtap="toggleFavorite">{{post.favorited ? '已收藏' : '收藏'}} {{post.favoriteCount}}</view>
+    </view>
+
+    <view class="pd-comments">
+      <view class="pd-title">评论 {{post.commentCount}}</view>
+      <view wx:if="{{!comments.length}}" class="dim pd-empty">还没有评论</view>
+      <view wx:for="{{comments}}" wx:key="id" class="pd-comment" style="margin-left: {{item.displayDepth * 40}}rpx">
+        <view class="pd-c-head">
+          <text class="pd-c-name">{{item.author.nickname}}</text>
+          <text wx:if="{{item.replyToName}}" class="dim pd-c-reply">回复 @{{item.replyToName}}</text>
+        </view>
+        <view class="pd-c-text {{item.deleted ? 'dim' : ''}}">{{item.text}}</view>
+        <view class="pd-c-foot">
+          <text wx:if="{{!item.deleted}}" class="pd-c-act" data-id="{{item.id}}" data-name="{{item.author.nickname}}" bindtap="onReply">回复</text>
+          <text wx:if="{{item.canDelete && !item.deleted}}" class="pd-c-act" data-id="{{item.id}}" bindtap="deleteComment">删除</text>
+        </view>
+      </view>
+    </view>
+  </block>
+
+  <view class="pd-holder"></view>
+</view>
+
+<view wx:if="{{post && post.status === 'published'}}" class="pd-bar">
+  <view wx:if="{{replyTo}}" class="pd-reply-to">
+    <text>回复 @{{replyTo.name}}</text>
+    <text class="pd-cancel" bindtap="cancelReply">取消</text>
+  </view>
+  <view class="pd-input-row">
+    <input class="field-input pd-input" value="{{text}}" bindinput="onText" maxlength="500" placeholder="{{replyTo ? '回复 @' + replyTo.name : '说点什么'}}" placeholder-class="ph" confirm-type="send" bindconfirm="send" />
+    <button class="btn btn-primary btn-sm" loading="{{sending}}" bindtap="send">发送</button>
+  </view>
+  <view wx:if="{{actionError}}" class="field-error">{{actionError}}</view>
+</view>

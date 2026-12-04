@@ -1,18 +1,47 @@
 <view class="page-body" style="padding-top: {{top}}px">
   <view class="cm-head">
     <view class="h1">社区</view>
-    <view class="sub cm-sub">同城猫狗日常，只看南宁</view>
+    <view class="cm-tabs">
+      <view class="cm-tab {{tab === 'recommend' ? 'on' : ''}}" data-tab="recommend" bindtap="onTab">推荐</view>
+      <view class="cm-tab {{tab === 'follow' ? 'on' : ''}}" data-tab="follow" bindtap="onTab">关注</view>
+    </view>
   </view>
 
-  <view class="empty">
-    <view class="empty-title">社区还没有开放</view>
-    <view class="empty-desc">图文发布、话题与评论正在建设中。先去看看服务大厅，或回首页完善资料。</view>
-    <button class="btn btn-ghost btn-sm cm-btn" bindtap="goHome">回首页</button>
+  <view wx:if="{{error}}" class="empty">
+    <view class="empty-title">没能加载</view>
+    <view class="empty-desc">{{error}}</view>
   </view>
+
+  <view wx:elif="{{!loading && items.length === 0}}" class="empty">
+    <view class="empty-title">{{tab === 'follow' ? '还没关注谁' : '还没有内容'}}</view>
+    <view class="empty-desc">{{tab === 'follow' ? '在推荐流里遇到喜欢的邻居，点进主页关注一下。' : '第一条日常，可以是你家猫。'}}</view>
+  </view>
+
+  <view wx:for="{{items}}" wx:key="id" class="card cm-card" data-id="{{item.id}}" bindtap="goDetail">
+    <view class="cm-author">
+      <image wx:if="{{item.author.avatarUrl}}" class="avatar-img cm-avatar" src="{{item.author.avatarUrl}}" mode="aspectFill"></image>
+      <view wx:else class="avatar cm-avatar">{{item.author.nickname[0]}}</view>
+      <text class="cm-name">{{item.author.nickname}}</text>
+    </view>
+    <view wx:if="{{item.text}}" class="cm-text">{{item.text}}</view>
+    <view wx:if="{{item.images.length}}" class="cm-grid">
+      <image wx:for="{{item.images}}" wx:for-item="img" wx:key="url" class="cm-img" src="{{img.url}}" mode="aspectFill"></image>
+    </view>
+    <view wx:if="{{item.topics.length}}" class="cm-topics">
+      <text wx:for="{{item.topics}}" wx:for-item="t" wx:key="slug" class="tag">#{{t.title}}</text>
+    </view>
+    <view class="cm-foot dim">
+      <text>{{item.likeCount}} 赞 · {{item.commentCount}} 评论</text>
+    </view>
+  </view>
+
+  <view wx:if="{{loading}}" class="skeleton cm-skeleton"></view>
 
   <view class="notice">
-    <text>社区内容需登录后浏览与互动；发布内容会经过内容安全检查。</text>
+    <text>发布内容会先过内容安全检查；审核中的帖子只有你自己看得到。</text>
   </view>
 
   <view class="safe-bottom"></view>
 </view>
+
+<view class="cm-fab" bindtap="goCompose">写</view>
