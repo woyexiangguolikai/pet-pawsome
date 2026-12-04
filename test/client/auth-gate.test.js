@@ -102,7 +102,7 @@ test('登录失败：展示原因、不落 token、允许重试', async () => {
   assert.equal(h.calls.navigateBack, 0, '失败后停留在登录页');
 });
 
-test('服务端未配置微信凭据时给出可执行的排查提示', async () => {
+test('服务端未配置微信凭据时不对用户暴露变量名，只给排查提示', async () => {
   const h = createHarness({
     user: null,
     routes: {
@@ -117,7 +117,9 @@ test('服务端未配置微信凭据时给出可执行的排查提示', async ()
   page.onLogin();
   await flush(8);
 
-  assert.match(page.data.hint, /AUTH_MODE=mock/);
+  assert.equal(page.data.error, '登录服务暂不可用，请稍后重试');
+  assert.doesNotMatch(page.data.error + page.data.hint, /WX_APPID|WX_SECRET/);
+  assert.match(page.data.hint, /微信登录凭据/);
 });
 
 test('未登录访问我的页面写操作同样先登录', async () => {

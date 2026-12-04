@@ -8,7 +8,7 @@ const { port, host, authMode } = app.config;
 const server = app.server.listen(port, host, () => {
   const base = `http://${host}:${server.address().port}`;
   console.log(`[api] listening ${base}  authMode=${authMode}`);
-  if (authMode === 'wx' && !app.config.wxConfigured) {
+  if (authMode === 'wx' && !(app.config.wxAppId && app.config.wxSecret)) {
     console.log('[api] 提示：未配置 WX_APPID / WX_SECRET，登录接口将返回 503（WX_NOT_CONFIGURED）。');
     console.log('      本地自测可设置 AUTH_MODE=mock ALLOW_MOCK_AUTH=1 启动。');
   }

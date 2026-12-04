@@ -23,6 +23,12 @@
   min-width: 0;
 }
 
+/* 原生 button 默认 width:100%，在 flex 行内会把文案挤成竖排，这里固定宽度 */
+.me-login {
+  flex: 0 0 168rpx;
+  width: 168rpx;
+}
+
 .me-main {
   flex: 1;
   min-width: 0;

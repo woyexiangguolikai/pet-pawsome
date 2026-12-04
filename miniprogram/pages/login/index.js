@@ -51,12 +51,17 @@ Page({
         this.leave();
       })
       .catch((err) => {
-        const hint = err.code === 'WX_NOT_CONFIGURED'
-          ? '本地联调：服务端未配置 WX_APPID / WX_SECRET，可用 AUTH_MODE=mock ALLOW_MOCK_AUTH=1 启动服务'
+        const notConfigured = err.code === 'WX_NOT_CONFIGURED';
+        // 配置缺失属于服务端内部状态，不把变量名暴露给用户；开发态另给一行提示
+        const message = notConfigured
+          ? '登录服务暂不可用，请稍后重试'
           : err.code === 'NETWORK'
-            ? '请确认已运行 npm run dev'
-            : '';
-        this.fail(err.message || '登录失败，请重试', hint);
+            ? '网络不通，请检查网络后重试'
+            : err.message || '登录失败，请重试';
+        const hint = notConfigured
+          ? '本地联调：服务端缺少微信登录凭据'
+          : '';
+        this.fail(message, hint);
       });
   },
 

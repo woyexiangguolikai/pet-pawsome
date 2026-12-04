@@ -15,9 +15,9 @@
       <view class="avatar">宠</view>
       <view class="me-guest-main">
         <view class="me-name">还没有登录</view>
-        <view class="sub">登录后可保存档案、发布需求</view>
+        <view class="sub">登录后可保存档案与需求</view>
       </view>
-      <button class="btn btn-primary btn-sm" bindtap="onLogin">登录</button>
+      <button class="btn btn-primary btn-sm me-login" bindtap="onLogin">登录</button>
     </view>
 
     <!-- 已登录 -->

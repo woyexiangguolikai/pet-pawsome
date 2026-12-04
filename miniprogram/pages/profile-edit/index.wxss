@@ -21,6 +21,12 @@
   line-height: 1;
 }
 
+/* 原生 button:not([size=mini]) 的宽度优先级高于单类选择器，这里用双类压住 */
+.avatar-wrap .avatar-pick {
+  width: 180rpx;
+  height: 180rpx;
+}
+
 .avatar-pick::after {
   border: none;
 }
