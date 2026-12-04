@@ -23,11 +23,13 @@ async function startServer(overrides = {}) {
   const base = `http://127.0.0.1:${app.server.address().port}`;
 
   return {
+    app,
     base,
     dataDir,
     server: app.server,
     db: app.db,
     config: app.config,
+    sweep: () => app.sweep(),
     count(table) {
       return app.db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get().c;
     },

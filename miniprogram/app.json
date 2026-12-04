@@ -4,6 +4,7 @@
     "pages/community/index",
     "pages/services/index",
     "pages/me/index",
+    "pages/report/index",
     "pages/login/index",
     "pages/profile-edit/index",
     "pages/settings/index",

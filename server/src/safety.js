@@ -1,0 +1,788 @@
+'use strict';
+
+/**
+ * DEV08 · 内容安全、用户举报与隐私控制（#8）
+ *
+ * 范围：文本/图片机审流水线（超时隔离、1/5/30 重试、版本去重）、举报去重与证据、
+ *       拉黑与禁言/封禁的效果、注销回执与受限收尾入口。
+ *
+ * 边界：
+ *  - 检测服务为可注入适配器（默认本地规则引擎）。本单**未接入微信内容安全服务**，
+ *    因此「真实检测服务联调」不在本单通过项内。
+ *  - 会话消息（#5）、运营后台页面与数据删除执行（#9）不在本单；本单只交付接口与用户可见状态。
+ *  - 不实现支付、担保、轨迹追踪。
+ */
+
+const crypto = require('node:crypto');
+const { HttpError, sendJson, readBody } = require('./http');
+const { authenticate } = require('./auth');
+
+const REASONS = ['违法违规', '骚扰', '隐私泄露', '站外引流', '其他'];
+const RETRY_PLAN = [60 * 1000, 5 * 60 * 1000, 30 * 60 * 1000];
+const MAX_ATTEMPTS = 4; // 首次 + 第 1/5/30 分钟
+const REPORT_WINDOW_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_NICKNAME = '宠爪用户';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS content_items (
+  id            TEXT PRIMARY KEY,
+  author_id     TEXT NOT NULL,
+  kind          TEXT NOT NULL,
+  text          TEXT NOT NULL DEFAULT '',
+  images        TEXT NOT NULL DEFAULT '[]',
+  status        TEXT NOT NULL DEFAULT 'pending',
+  version       INTEGER NOT NULL DEFAULT 1,
+  block_reason  TEXT,
+  block_index   INTEGER,
+  parent_id     TEXT,
+  created_at    TEXT NOT NULL,
+  published_at  TEXT,
+  deleted_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_content_parent ON content_items(parent_id);
+
+CREATE TABLE IF NOT EXISTS moderation_jobs (
+  id              TEXT PRIMARY KEY,
+  content_id      TEXT NOT NULL,
+  content_version INTEGER NOT NULL,
+  attempts        INTEGER NOT NULL DEFAULT 0,
+  state           TEXT NOT NULL DEFAULT 'pending',
+  first_failed_at TEXT,
+  next_at         TEXT,
+  last_error      TEXT,
+  created_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_jobs_due ON moderation_jobs(state, next_at);
+
+CREATE TABLE IF NOT EXISTS reports (
+  id           TEXT PRIMARY KEY,
+  reporter_id  TEXT NOT NULL,
+  target_type  TEXT NOT NULL,
+  target_id    TEXT NOT NULL,
+  reason       TEXT NOT NULL,
+  note         TEXT NOT NULL DEFAULT '',
+  evidence     TEXT NOT NULL DEFAULT '[]',
+  status       TEXT NOT NULL DEFAULT 'open',
+  assignee_id  TEXT,
+  created_at   TEXT NOT NULL,
+  closed_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_reports_dedupe ON reports(reporter_id, target_type, target_id);
+
+CREATE TABLE IF NOT EXISTS blocks (
+  blocker_id TEXT NOT NULL,
+  blocked_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (blocker_id, blocked_id)
+);
+
+CREATE TABLE IF NOT EXISTS sanctions (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL,
+  type       TEXT NOT NULL,
+  reason     TEXT NOT NULL,
+  actor_id   TEXT,
+  created_at TEXT NOT NULL,
+  lifted_at  TEXT
+);
+
+CREATE TABLE IF NOT EXISTS ops_members (
+  user_id TEXT PRIMARY KEY,
+  role    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS safety_orders (
+  id           TEXT PRIMARY KEY,
+  owner_id     TEXT NOT NULL,
+  provider_id  TEXT,
+  status       TEXT NOT NULL DEFAULT 'confirmed',
+  address_suspended_at TEXT,
+  frozen_at    TEXT
+);
+
+CREATE TABLE IF NOT EXISTS safety_tickets (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL,
+  order_id   TEXT,
+  status     TEXT NOT NULL DEFAULT 'open',
+  notice     TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS profile_versions (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL,
+  field      TEXT NOT NULL,
+  value      TEXT NOT NULL,
+  status     TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS account_deletions (
+  id            TEXT PRIMARY KEY,
+  user_id       TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'received',
+  receipt       TEXT NOT NULL,
+  created_at    TEXT NOT NULL
+);
+`;
+
+/* ------------------------------ 检测适配器 ------------------------------ */
+
+const TEXT_RULES = [
+  { reason: '站外引流', test: (t) => /(加|扫)[^，。]{0,3}(微信|vx|VX|威信)|微信联系|加\s*[Vv]|站外|私聊下单/.test(t) },
+  { reason: '骚扰', test: (t) => /(傻[逼比瓜]|蠢货|滚开|去死|废物)/.test(t) },
+  { reason: '隐私泄露', test: (t) => /(身份证\s*\d|银行卡|1[3-9]\d{9})/.test(t) },
+  { reason: '违法违规', test: (t) => /(代开发票|办证|博彩|赌博)/.test(t) }
+];
+
+function localCheck(input) {
+  const text = String(input.text || '');
+  for (const rule of TEXT_RULES) {
+    if (rule.test(text)) return { verdict: 'block', reason: rule.reason };
+  }
+  const images = Array.isArray(input.images) ? input.images : [];
+  for (let i = 0; i < images.length; i += 1) {
+    const img = images[i] || {};
+    if (img.qrcode || /qr|qrcode/i.test(String(img.url || ''))) {
+      return { verdict: 'block', reason: '隐私泄露', imageIndex: i + 1 };
+    }
+  }
+  return { verdict: 'pass' };
+}
+
+function createLocalProvider() {
+  return { name: 'local-rules', check: async (input) => localCheck(input) };
+}
+
+function withTimeout(promise, ms) {
+  let timer;
+  const guard = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error('moderation timeout');
+      err.code = 'TIMEOUT';
+      reject(err);
+    }, ms);
+    if (timer.unref) timer.unref();
+  });
+  return Promise.race([promise, guard]).finally(() => clearTimeout(timer));
+}
+
+/* ------------------------------ 注册 ------------------------------ */
+
+function registerSafety(router, deps) {
+  const { db, config, nowMs, nowIso } = deps;
+  db.exec(SCHEMA);
+
+  const cfg = {
+    timeoutMs: (config.moderation && config.moderation.timeoutMs) || 10000,
+    retryPlanMs: (config.moderation && config.moderation.retryPlanMs) || RETRY_PLAN
+  };
+  const localProvider = createLocalProvider();
+  // 适配器在调用时解析，便于运行期替换（服务恢复/降级）
+  const provider = () => (config.moderation && config.moderation.provider) || localProvider;
+
+  // users 表加隐藏标记（注销回执不是删除，但要对他人不可见）
+  const userCols = db.prepare("PRAGMA table_info('users')").all().map((c) => c.name);
+  if (!userCols.includes('hidden_at')) db.exec('ALTER TABLE users ADD COLUMN hidden_at TEXT');
+
+  const hasTable = (name) => Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(name));
+
+  function isOps(userId) {
+    return Boolean(db.prepare('SELECT 1 AS x FROM ops_members WHERE user_id = ?').get(userId));
+  }
+
+  function assertOps(userId) {
+    if (!isOps(userId)) throw new HttpError(403, 'OPS_REQUIRED', '仅运营可执行该操作');
+  }
+
+  function parseImages(raw) {
+    try { return JSON.parse(raw || '[]'); } catch { return []; }
+  }
+
+  function labelFor(item) {
+    if (item.status === 'blocked') {
+      if (item.block_index) return `第${item.block_index}张：${item.block_reason}`;
+      return `发布未通过：${item.block_reason}`;
+    }
+    if (item.status === 'unavailable') return '检测暂不可用，未发布';
+    if (item.status === 'pending') return '检测中';
+    return '';
+  }
+
+  function toItem(item, { author = false } = {}) {
+    const out = {
+      id: item.id,
+      kind: item.kind,
+      status: item.status,
+      text: item.status === 'blocked' ? '' : item.text,
+      images: item.status === 'blocked' ? [] : parseImages(item.images),
+      createdAt: item.created_at,
+      publishedAt: item.published_at
+    };
+    if (author) {
+      out.label = labelFor(item);
+      out.blockReason = item.block_reason;
+      out.blockIndex = item.block_index;
+      out.canRetry = item.status === 'unavailable' || item.status === 'pending';
+      out.canDelete = item.status !== 'deleted';
+      out.version = item.version;
+    }
+    return out;
+  }
+
+  /* --------------------------- 审核流水线 --------------------------- */
+
+  function openJob(item) {
+    db.prepare('DELETE FROM moderation_jobs WHERE content_id = ?').run(item.id);
+    db.prepare(
+      'INSERT INTO moderation_jobs (id, content_id, content_version, attempts, state, created_at) VALUES (?, ?, ?, 0, ?, ?)'
+    ).run(`job_${crypto.randomBytes(5).toString('hex')}`, item.id, item.version, 'pending', nowIso());
+  }
+
+  async function runAttempt(item, job) {
+    job.attempts += 1;
+    let verdict;
+    try {
+      verdict = await withTimeout(
+        Promise.resolve().then(() => provider().check({
+          kind: item.kind, text: item.text, images: parseImages(item.images)
+        })),
+        cfg.timeoutMs
+      );
+    } catch (err) {
+      // 版本已变：旧结果作废，不发布旧内容
+      const fresh = db.prepare('SELECT * FROM content_items WHERE id = ?').get(item.id);
+      if (!fresh || fresh.version !== job.content_version) {
+        db.prepare('DELETE FROM moderation_jobs WHERE id = ?').run(job.id);
+        return 'stale';
+      }
+      const firstFailed = job.first_failed_at || nowIso();
+      const exhausted = job.attempts >= MAX_ATTEMPTS;
+      db.prepare(
+        'UPDATE moderation_jobs SET attempts = ?, first_failed_at = ?, last_error = ?, state = ?, next_at = ? WHERE id = ?'
+      ).run(
+        job.attempts,
+        firstFailed,
+        err.code || 'FAILED',
+        exhausted ? 'exhausted' : 'pending',
+        exhausted ? null : new Date(Date.parse(firstFailed) + cfg.retryPlanMs[job.attempts - 1]).toISOString(),
+        job.id
+      );
+      db.prepare("UPDATE content_items SET status = ? WHERE id = ? AND version = ?")
+        .run(exhausted ? 'unavailable' : 'pending', item.id, job.content_version);
+      return exhausted ? 'exhausted' : 'retry';
+    }
+
+    const fresh = db.prepare('SELECT * FROM content_items WHERE id = ?').get(item.id);
+    if (!fresh || fresh.version !== job.content_version) {
+      db.prepare('DELETE FROM moderation_jobs WHERE id = ?').run(job.id);
+      return 'stale';
+    }
+
+    if (verdict && verdict.verdict === 'pass') {
+      db.prepare("UPDATE content_items SET status = 'published', published_at = ?, block_reason = NULL, block_index = NULL WHERE id = ?")
+        .run(nowIso(), item.id);
+      db.prepare("UPDATE moderation_jobs SET state = 'succeeded', attempts = ?, next_at = NULL WHERE id = ?")
+        .run(job.attempts, job.id);
+      return 'published';
+    }
+
+    db.prepare("UPDATE content_items SET status = 'blocked', block_reason = ?, block_index = ? WHERE id = ?")
+      .run((verdict && verdict.reason) || '其他', verdict && verdict.imageIndex ? verdict.imageIndex : null, item.id);
+    db.prepare("UPDATE moderation_jobs SET state = 'blocked', attempts = ?, next_at = NULL WHERE id = ?")
+      .run(job.attempts, job.id);
+    return 'blocked';
+  }
+
+  async function processItem(item) {
+    let job = db.prepare('SELECT * FROM moderation_jobs WHERE content_id = ? AND state = ?').get(item.id, 'pending');
+    if (!job) {
+      openJob(item);
+      job = db.prepare('SELECT * FROM moderation_jobs WHERE content_id = ?').get(item.id);
+    }
+    return runAttempt(item, job);
+  }
+
+  async function sweep() {
+    const due = db.prepare("SELECT * FROM moderation_jobs WHERE state = 'pending' AND next_at IS NOT NULL AND next_at <= ?").all(nowIso());
+    let n = 0;
+    for (const job of due) {
+      const item = db.prepare('SELECT * FROM content_items WHERE id = ?').get(job.content_id);
+      if (!item) { db.prepare('DELETE FROM moderation_jobs WHERE id = ?').run(job.id); continue; }
+      await runAttempt(item, job);
+      n += 1;
+    }
+    return n;
+  }
+
+  async function createContent(userId, body) {
+    const kind = ['post', 'comment'].includes(body.kind) ? body.kind : 'post';
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    const images = Array.isArray(body.images) ? body.images.slice(0, 9) : [];
+    if (!text && !images.length) {
+      throw new HttpError(400, 'CONTENT_EMPTY', '请填写内容');
+    }
+    if (Array.from(text).length > 2000) throw new HttpError(400, 'CONTENT_TOO_LONG', '正文最多 2000 字');
+
+    if (kind === 'comment') {
+      const parent = db.prepare('SELECT * FROM content_items WHERE id = ?').get(body.parentId);
+      if (!parent || parent.status !== 'published') throw new HttpError(404, 'POST_NOT_FOUND', '内容不存在');
+    }
+
+    const at = nowIso();
+    const id = `ct_${crypto.randomBytes(6).toString('hex')}`;
+    db.prepare(
+      `INSERT INTO content_items (id, author_id, kind, text, images, status, version, parent_id, created_at)
+       VALUES (?, ?, ?, ?, ?, 'pending', 1, ?, ?)`
+    ).run(id, userId, kind, text, JSON.stringify(images), kind === 'comment' ? body.parentId : null, at);
+
+    const item = db.prepare('SELECT * FROM content_items WHERE id = ?').get(id);
+    await processItem(item);
+    return db.prepare('SELECT * FROM content_items WHERE id = ?').get(id);
+  }
+
+  /* --------------------------- 内容接口 --------------------------- */
+
+  router.add('POST', '/api/content', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const body = await readBody(ctx.req);
+    const item = await createContent(user.id, body);
+
+    if (item.status === 'blocked') {
+      throw new HttpError(422, 'MODERATION_BLOCKED', '发布未通过', {
+        reason: item.block_reason,
+        imageIndex: item.block_index,
+        label: labelFor(item),
+        appeal: true,
+        id: item.id
+      });
+    }
+    sendJson(ctx.res, 201, { item: toItem(item, { author: true }) });
+  });
+
+  router.add('GET', '/api/content/:id', async (ctx) => {
+    const item = db.prepare('SELECT * FROM content_items WHERE id = ?').get(ctx.params.id);
+    if (!item) throw new HttpError(404, 'CONTENT_NOT_FOUND', '内容不存在');
+
+    let viewer = null;
+    try { viewer = authenticate(db, ctx.req).user; } catch { viewer = null; }
+
+    const isAuthor = Boolean(viewer && viewer.id === item.author_id);
+    if (item.status === 'published') {
+      if (viewer) {
+        const blocked = db.prepare(
+          `SELECT 1 AS x FROM blocks
+            WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)`
+        ).get(item.author_id, viewer.id, viewer.id, item.author_id);
+        if (blocked && !isAuthor) throw new HttpError(404, 'CONTENT_NOT_FOUND', '内容不存在');
+      }
+      sendJson(ctx.res, 200, { item: toItem(item, { author: isAuthor }) });
+      return;
+    }
+    // 隔离态只对作者可见；对外一律 404，避免暴露隔离存在
+    if (!isAuthor) throw new HttpError(404, 'CONTENT_NOT_FOUND', '内容不存在');
+    sendJson(ctx.res, 200, { item: toItem(item, { author: true }), isolated: item.status === 'pending' || item.status === 'unavailable' });
+  });
+
+  router.add('PATCH', '/api/content/:id', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const item = db.prepare('SELECT * FROM content_items WHERE id = ?').get(ctx.params.id);
+    if (!item || item.deleted_at) throw new HttpError(404, 'CONTENT_NOT_FOUND', '内容不存在');
+    if (item.author_id !== user.id) throw new HttpError(403, 'FORBIDDEN', '无法编辑该内容');
+
+    const body = await readBody(ctx.req);
+    const text = typeof body.text === 'string' ? body.text.trim() : item.text;
+    const images = Array.isArray(body.images) ? body.images.slice(0, 9) : parseImages(item.images);
+    db.prepare("UPDATE content_items SET text = ?, images = ?, version = version + 1, status = 'pending', block_reason = NULL, block_index = NULL WHERE id = ?")
+      .run(text, JSON.stringify(images), item.id);
+
+    const fresh = db.prepare('SELECT * FROM content_items WHERE id = ?').get(item.id);
+    db.prepare('DELETE FROM moderation_jobs WHERE content_id = ?').run(item.id);
+    await processItem(fresh);
+    const result = db.prepare('SELECT * FROM content_items WHERE id = ?').get(item.id);
+    sendJson(ctx.res, 200, { item: toItem(result, { author: true }) });
+  });
+
+  router.add('POST', '/api/content/:id/retry', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const item = db.prepare('SELECT * FROM content_items WHERE id = ?').get(ctx.params.id);
+    if (!item) throw new HttpError(404, 'CONTENT_NOT_FOUND', '内容不存在');
+    if (item.author_id !== user.id) throw new HttpError(403, 'FORBIDDEN', '无法操作该内容');
+    if (item.status === 'published') {
+      sendJson(ctx.res, 200, { item: toItem(item, { author: true }), alreadyPublished: true });
+      return;
+    }
+    db.prepare("UPDATE content_items SET status = 'pending' WHERE id = ?").run(item.id);
+    db.prepare('DELETE FROM moderation_jobs WHERE content_id = ?').run(item.id);
+    await processItem(db.prepare('SELECT * FROM content_items WHERE id = ?').get(item.id));
+    const result = db.prepare('SELECT * FROM content_items WHERE id = ?').get(item.id);
+    sendJson(ctx.res, 200, { item: toItem(result, { author: true }) });
+  });
+
+  router.add('DELETE', '/api/content/:id', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const item = db.prepare('SELECT * FROM content_items WHERE id = ?').get(ctx.params.id);
+    if (!item) throw new HttpError(404, 'CONTENT_NOT_FOUND', '内容不存在');
+    if (item.author_id !== user.id) throw new HttpError(403, 'FORBIDDEN', '无法删除该内容');
+    db.prepare('UPDATE content_items SET deleted_at = ?, status = ? WHERE id = ?').run(nowIso(), 'deleted', item.id);
+    db.prepare('DELETE FROM moderation_jobs WHERE content_id = ?').run(item.id);
+    sendJson(ctx.res, 200, { ok: true });
+  });
+
+  router.add('POST', '/api/content/:id/comments', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const parent = db.prepare('SELECT * FROM content_items WHERE id = ?').get(ctx.params.id);
+    if (!parent || parent.status !== 'published') throw new HttpError(404, 'POST_NOT_FOUND', '内容不存在');
+    const body = await readBody(ctx.req);
+    const item = await createContent(user.id, { kind: 'comment', text: body.text, parentId: parent.id });
+    if (item.status === 'blocked') {
+      // 只拦本条：不计数、不通知、不连带父帖
+      throw new HttpError(422, 'MODERATION_BLOCKED', '评论未通过', { reason: item.block_reason, appeal: true });
+    }
+    sendJson(ctx.res, 201, { item: toItem(item, { author: true }) });
+  });
+
+  router.add('GET', '/api/content/:id/comments', async (ctx) => {
+    const parent = db.prepare('SELECT * FROM content_items WHERE id = ?').get(ctx.params.id);
+    if (!parent) throw new HttpError(404, 'POST_NOT_FOUND', '内容不存在');
+    const rows = db.prepare(
+      "SELECT * FROM content_items WHERE parent_id = ? AND status = 'published' AND deleted_at IS NULL ORDER BY created_at"
+    ).all(parent.id);
+    sendJson(ctx.res, 200, { items: rows.map((r) => toItem(r)), total: rows.length });
+  });
+
+  /* ---------------------------- 举报 ---------------------------- */
+
+  function validateReport(body) {
+    const fields = {};
+    if (!REASONS.includes(body.reason)) fields.reason = '请选择举报原因';
+    const note = typeof body.note === 'string' ? body.note.trim() : '';
+    if (Array.from(note).length > 300) fields.note = '补充说明最多 300 字';
+    const evidence = Array.isArray(body.evidence) ? body.evidence : [];
+    if (evidence.length > 3) fields.evidence = '证据最多 3 张';
+    if (!body.targetType) fields.targetType = '缺少举报对象类型';
+    if (!body.targetId) fields.targetId = '缺少举报对象';
+    if (Object.keys(fields).length) {
+      throw new HttpError(400, 'VALIDATION_FAILED', '举报信息不完整', fields);
+    }
+    return { note, evidence };
+  }
+
+  router.add('POST', '/api/reports', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const body = await readBody(ctx.req);
+    const { note, evidence } = validateReport(body);
+
+    const last = db.prepare(
+      'SELECT * FROM reports WHERE reporter_id = ? AND target_type = ? AND target_id = ? ORDER BY created_at DESC LIMIT 1'
+    ).get(user.id, body.targetType, body.targetId);
+
+    if (last) {
+      const elapsed = nowMs() - Date.parse(last.created_at);
+      const expired = last.status === 'closed' && elapsed >= REPORT_WINDOW_MS;
+      if (!expired) {
+        sendJson(ctx.res, 200, {
+          deduped: true,
+          report: {
+            id: last.id, status: last.status, reason: last.reason, createdAt: last.created_at,
+            open: last.status === 'open'
+          },
+          allowEvidence: true,
+          canRequestReview: last.status === 'closed'
+        });
+        return;
+      }
+    }
+
+    const id = `rp_${crypto.randomBytes(6).toString('hex')}`;
+    db.prepare(
+      `INSERT INTO reports (id, reporter_id, target_type, target_id, reason, note, evidence, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)`
+    ).run(id, user.id, body.targetType, body.targetId, body.reason, note, JSON.stringify(evidence), nowIso());
+
+    sendJson(ctx.res, 201, {
+      deduped: false,
+      report: { id, status: 'open', reason: body.reason, createdAt: nowIso() }
+    });
+  });
+
+  function reportOrThrow(id) {
+    const row = db.prepare('SELECT * FROM reports WHERE id = ?').get(id);
+    if (!row) throw new HttpError(404, 'NOT_FOUND', '举报不存在');
+    return row;
+  }
+
+  function assertReportReader(report, userId) {
+    const isReporter = report.reporter_id === userId;
+    const isAssigned = report.assignee_id === userId && isOps(userId);
+    if (!isReporter && !isAssigned) {
+      // 不向被举报人（及未获分派者）披露举报人身份、正文与证据
+      throw new HttpError(403, 'REPORT_FORBIDDEN', '无法查看该举报');
+    }
+    return { isReporter, isAssigned };
+  }
+
+  router.add('GET', '/api/reports/:id', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const report = reportOrThrow(ctx.params.id);
+    const { isReporter, isAssigned } = assertReportReader(report, user.id);
+    const payload = {
+      id: report.id,
+      status: report.status,
+      reason: report.reason,
+      createdAt: report.created_at,
+      closedAt: report.closed_at
+    };
+    if (isReporter || isAssigned) {
+      payload.note = report.note;
+      payload.evidence = parseImages(report.evidence);
+    }
+    if (isReporter) payload.reporterView = true;
+    if (isAssigned) payload.assignedView = true;
+    sendJson(ctx.res, 200, { report: payload });
+  });
+
+  router.add('POST', '/api/reports/:id/evidence', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const report = reportOrThrow(ctx.params.id);
+    if (report.reporter_id !== user.id) throw new HttpError(403, 'REPORT_FORBIDDEN', '无法查看该举报');
+    const body = await readBody(ctx.req);
+    const evidence = Array.isArray(body.evidence) ? body.evidence : [];
+    if (!evidence.length) throw new HttpError(400, 'VALIDATION_FAILED', '请选择证据', { evidence: '请选择证据' });
+    const merged = parseImages(report.evidence);
+    const room = 3 - merged.length;
+    if (room <= 0) throw new HttpError(409, 'EVIDENCE_FULL', '证据已满 3 张');
+    const added = evidence.slice(0, room);
+    db.prepare('UPDATE reports SET evidence = ? WHERE id = ?')
+      .run(JSON.stringify(merged.concat(added)), report.id);
+    // 新紧急情况可随时补证，并触发安全提醒；不因去重丢弃
+    sendJson(ctx.res, 200, {
+      report: { id: report.id, status: report.status },
+      added: added.length,
+      safetyAlert: true
+    });
+  });
+
+  router.add('POST', '/api/reports/:id/assign', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    assertOps(user.id);
+    const report = reportOrThrow(ctx.params.id);
+    const body = await readBody(ctx.req);
+    const assignee = typeof body.assigneeId === 'string' ? body.assigneeId : user.id;
+    db.prepare('UPDATE reports SET assignee_id = ? WHERE id = ?').run(assignee, report.id);
+    sendJson(ctx.res, 200, { report: { id: report.id, assigneeId: assignee } });
+  });
+
+  router.add('POST', '/api/reports/:id/close', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    assertOps(user.id);
+    const report = reportOrThrow(ctx.params.id);
+    db.prepare("UPDATE reports SET status = 'closed', closed_at = ? WHERE id = ?").run(nowIso(), report.id);
+    sendJson(ctx.res, 200, { report: { id: report.id, status: 'closed', closedAt: nowIso() } });
+  });
+
+  /* ---------------------------- 拉黑与能力 ---------------------------- */
+
+  router.add('GET', '/api/blocks', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const rows = db.prepare('SELECT blocked_id, created_at FROM blocks WHERE blocker_id = ?').all(user.id);
+    sendJson(ctx.res, 200, { items: rows });
+  });
+
+  router.add('POST', '/api/blocks/:userId', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const blockedId = ctx.params.userId;
+    if (blockedId === user.id) throw new HttpError(400, 'BLOCK_SELF', '不能拉黑自己');
+    db.prepare('INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)')
+      .run(user.id, blockedId, nowIso());
+
+    // 其未中选申请停止参与选择（申请数据归 #2；表不存在时跳过，合并后自动生效）
+    let stopped = 0;
+    if (hasTable('request_apps')) {
+      const info = db.prepare(
+        `UPDATE request_apps SET status = 'stopped'
+          WHERE applicant_id = ? AND status IN ('pending','not_selected')
+            AND request_id IN (SELECT id FROM requests WHERE owner_id = ?)`
+      ).run(blockedId, user.id);
+      stopped = Number(info.changes || 0);
+    }
+
+    // 已确认/履约中的订单：立即停展地址卡与健康卡（解除拉黑也不恢复）
+    let suspended = 0;
+    if (hasTable('safety_orders')) {
+      const info = db.prepare(
+        `UPDATE safety_orders SET address_suspended_at = ?
+          WHERE status IN ('confirmed','in_progress')
+            AND ((owner_id = ? AND provider_id = ?) OR (owner_id = ? AND provider_id = ?))`
+      ).run(nowIso(), user.id, blockedId, blockedId, user.id);
+      suspended = Number(info.changes || 0);
+    }
+
+    sendJson(ctx.res, 200, { ok: true, stoppedApplications: stopped, suspendedCards: suspended });
+  });
+
+  router.add('DELETE', '/api/blocks/:userId', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const info = db.prepare('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?').run(user.id, ctx.params.userId);
+    // 解除拉黑不恢复被停止的申请，也不恢复地址卡/健康卡授权
+    sendJson(ctx.res, 200, { ok: true, removed: Number(info.changes || 0), restoredApplications: 0, restoredGrants: 0 });
+  });
+
+  function activeSanction(userId) {
+    return db.prepare('SELECT * FROM sanctions WHERE user_id = ? AND lifted_at IS NULL ORDER BY created_at DESC').get(userId);
+  }
+
+  function blockedPair(a, b) {
+    return Boolean(db.prepare(
+      `SELECT 1 AS x FROM blocks
+        WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)`
+    ).get(a, b, b, a));
+  }
+
+  router.add('GET', '/api/capabilities', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const peerId = ctx.query.get('peerId') || '';
+    const orderId = ctx.query.get('orderId') || '';
+    const sanction = activeSanction(user.id);
+    const muted = Boolean(sanction && sanction.type === 'mute');
+    const banned = Boolean(sanction && sanction.type === 'ban');
+    const blocked = peerId ? blockedPair(user.id, peerId) : false;
+
+    const order = orderId && hasTable('safety_orders')
+      ? db.prepare('SELECT * FROM safety_orders WHERE id = ?').get(orderId)
+      : null;
+    const terminal = Boolean(order && ['completed', 'cancelled', 'expired'].includes(order.status));
+    const activeOrder = Boolean(order && ['confirmed', 'in_progress'].includes(order.status));
+
+    const caps = {
+      communityPost: !(muted || banned),
+      freeText: !(muted || banned || blocked),
+      images: !(banned || blocked),
+      newAddress: !(banned || blocked),
+      apply: !(blocked || banned),
+      newSession: !(blocked || banned),
+      addressCard: !(banned || blocked) && !(order && order.address_suspended_at),
+      healthCard: !(banned || blocked) && !(order && order.address_suspended_at),
+      presetPhrases: blocked || banned || muted,
+      structuredOps: activeOrder && !banned,
+      requestCancel: Boolean(activeOrder || terminal) && !banned,
+      report: true,
+      appeal: true,
+      readOnly: terminal
+    };
+    if (banned) caps.structuredOps = false;
+
+    sendJson(ctx.res, 200, {
+      capabilities: caps,
+      sanction: sanction ? { type: sanction.type, reason: sanction.reason } : null,
+      blocked
+    });
+  });
+
+  /* ---------------------------- 运营处置 ---------------------------- */
+
+  router.add('POST', '/api/ops/sanctions', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    assertOps(user.id);
+    const body = await readBody(ctx.req);
+    if (!['mute', 'ban'].includes(body.type)) throw new HttpError(400, 'VALIDATION_FAILED', '处置类型不正确', { type: '请选择禁言或封禁' });
+    if (!body.userId) throw new HttpError(400, 'VALIDATION_FAILED', '缺少对象', { userId: '缺少对象' });
+
+    // 同一用户只保留一条生效处置：新处置生效即撤销上一条，避免「禁言后再封禁」被旧记录覆盖
+    db.prepare('UPDATE sanctions SET lifted_at = ? WHERE user_id = ? AND lifted_at IS NULL').run(nowIso(), body.userId);
+    db.prepare('INSERT INTO sanctions (id, user_id, type, reason, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(`sn_${crypto.randomBytes(5).toString('hex')}`, body.userId, body.type, body.reason || '', user.id, nowIso());
+
+    let tickets = 0;
+    if (body.type === 'ban' && hasTable('safety_orders')) {
+      const orders = db.prepare(
+        "SELECT * FROM safety_orders WHERE (owner_id = ? OR provider_id = ?) AND status IN ('confirmed','in_progress')"
+      ).all(body.userId, body.userId);
+      for (const o of orders) {
+        db.prepare('INSERT INTO safety_tickets (id, user_id, order_id, status, notice, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(`st_${crypto.randomBytes(5).toString('hex')}`, body.userId, o.id, 'open', '暂停交接', nowIso());
+        tickets += 1;
+      }
+    }
+    sendJson(ctx.res, 200, { ok: true, type: body.type, tickets });
+  });
+
+  /* ---------------------------- 注销 ---------------------------- */
+
+  router.add('POST', '/api/account/deletion', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+
+    const revoked = db.prepare('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
+      .run(nowIso(), user.id);
+    db.prepare('UPDATE users SET hidden_at = ? WHERE id = ?').run(nowIso(), user.id);
+
+    // 授权随 #2 表存在时立即撤销；本分支未合并 #2 时跳过，不伪造计数
+    let grantsRevoked = 0;
+    if (hasTable('care_grants')) {
+      const info = db.prepare('UPDATE care_grants SET revoked_at = ? WHERE owner_id = ? AND revoked_at IS NULL')
+        .run(nowIso(), user.id);
+      grantsRevoked = Number(info.changes || 0);
+    }
+
+    const openReports = db.prepare("SELECT id FROM reports WHERE reporter_id = ? AND status = 'open'").all(user.id);
+    const openTickets = db.prepare("SELECT id FROM safety_tickets WHERE user_id = ? AND status = 'open'").all(user.id);
+
+    const receiptId = `del_${crypto.randomBytes(6).toString('hex')}`;
+    const receipt = {
+      receiptId,
+      status: 'received',
+      immediate: {
+        sessionsRevoked: Number(revoked.changes || 0),
+        grantsRevoked,
+        profileHidden: true,
+        newBusinessBlocked: true
+      },
+      openItems: { reports: openReports.length, tickets: openTickets.length, restrictedEntry: '/pages/settings/support' },
+      note: '回执不是删除：删除或匿名的执行由 #9 按签核后的数据分类表完成'
+    };
+    db.prepare('INSERT INTO account_deletions (id, user_id, status, receipt, created_at) VALUES (?, ?, ?, ?, ?)')
+      .run(receiptId, user.id, 'received', JSON.stringify(receipt), nowIso());
+
+    sendJson(ctx.res, 202, { receipt });
+  });
+
+  router.add('GET', '/api/account/deletion', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const row = db.prepare('SELECT * FROM account_deletions WHERE user_id = ? ORDER BY created_at DESC LIMIT 1').get(user.id);
+    if (!row) throw new HttpError(404, 'NOT_FOUND', '没有注销申请');
+    sendJson(ctx.res, 200, { receipt: JSON.parse(row.receipt) });
+  });
+
+  /* ---------------------------- 资料合规闸门 ---------------------------- */
+
+  /**
+   * 资料保存前调用：命中即拒绝写入（旧值天然保留），并记录处置状态。
+   * 若旧昵称本身已被处置，前台显示系统默认值。
+   */
+  function guardProfile(user, patch) {
+    if (!('nickname' in patch)) return null;
+    const verdict = localCheck({ kind: 'profile', text: patch.nickname, images: [] });
+    if (verdict.verdict === 'pass') {
+      db.prepare('INSERT INTO profile_versions (id, user_id, field, value, status, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(`pv_${crypto.randomBytes(5).toString('hex')}`, user.id, 'nickname', patch.nickname, 'compliant', nowIso());
+      return null;
+    }
+    db.prepare('INSERT INTO profile_versions (id, user_id, field, value, status, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(`pv_${crypto.randomBytes(5).toString('hex')}`, user.id, 'nickname', patch.nickname, 'violation', nowIso());
+
+    const stored = db.prepare('SELECT nickname FROM users WHERE id = ?').get(user.id).nickname || '';
+    const storedBad = localCheck({ kind: 'profile', text: stored, images: [] }).verdict === 'block';
+    return {
+      status: 422,
+      code: 'MODERATION_BLOCKED',
+      message: '昵称未通过审核，已保留上一版本',
+      fields: { nickname: `昵称含${verdict.reason}内容` },
+      effectiveNickname: storedBad ? DEFAULT_NICKNAME : stored
+    };
+  }
+
+  return { sweep, guardProfile, isOps };
+}
+
+module.exports = { registerSafety, createLocalProvider, localCheck, REASONS, RETRY_PLAN, MAX_ATTEMPTS };
