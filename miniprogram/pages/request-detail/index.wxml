@@ -1,0 +1,79 @@
+<nav-bar title="需求详情" back></nav-bar>
+
+<view class="page-body no-tab rd-body" style="padding-top: {{top}}px">
+  <view wx:if="{{error}}" class="empty">
+    <view class="empty-title">没能加载</view>
+    <view class="empty-desc">{{error}}</view>
+  </view>
+
+  <view wx:elif="{{loading}}" class="skeleton rd-skeleton"></view>
+
+  <block wx:else>
+    <view class="card rd-main">
+      <view class="rd-row">
+        <text class="rd-type">{{request.serviceLabel}}</text>
+        <text class="rd-price">¥{{request.price}}/次</text>
+      </view>
+      <view class="rd-line">{{request.serviceDate}} · {{request.district}} {{request.areaText}}</view>
+      <view class="rd-line dim">{{request.petName || '宠物'}} · {{request.applyCount}} 人申请 · {{request.status === 'open' ? '待接单' : request.status === 'confirmed' ? '已确认' : request.status === 'cancelled' ? '已取消' : '已失效'}}</view>
+    </view>
+
+    <view class="card">
+      <view class="rd-title">服务要求</view>
+      <view wx:if="{{request.serviceType === 'dog_walking'}}" class="rd-line">体型 {{request.dogSize}} · {{request.leashNote}}</view>
+      <view wx:else class="rd-line">每天 {{request.feedTimes}} 次 · {{request.portion}} · {{request.handover}}</view>
+      <view wx:if="{{request.notes}}" class="rd-line dim">{{request.notes}}</view>
+    </view>
+
+    <view wx:if="{{address}}" class="card">
+      <view class="rd-title">详细地址</view>
+      <view class="rd-line">{{address}}</view>
+      <view class="rd-line dim">只有你与对方能看到，请勿转发。</view>
+    </view>
+
+    <view wx:if="{{viewer === 'owner' && applicants.length}}" class="card">
+      <view class="rd-title">申请人</view>
+      <view wx:for="{{applicants}}" wx:key="id" class="rd-app">
+        <view class="rd-app-main">
+          <view class="rd-app-name">{{item.nickname}}</view>
+          <view class="rd-line dim">{{item.message}}</view>
+          <view class="rd-line dim">完成 {{item.stats.completedCount}} 单 · 好评率 {{item.stats.goodRate}}</view>
+        </view>
+        <button wx:if="{{request.status === 'open' && item.status === 'pending'}}" class="btn btn-primary btn-sm" data-id="{{item.id}}" data-name="{{item.nickname}}" bindtap="select">选 TA</button>
+        <text wx:else class="tag">{{item.status === 'selected' ? '已选中' : item.status === 'not_selected' ? '未选中' : item.status === 'withdrawn' ? '已撤回' : '待处理'}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{viewer === 'guest' || viewer === 'provider'}}" class="card">
+      <view class="rd-title">{{viewer === 'provider' ? '你是本单接单方' : '想接这一单？'}}</view>
+      <view wx:if="{{viewer === 'provider'}}" class="rd-line dim">需求已确认，无需再次确认。详细地址在上方，费用与时间请在会话里对齐。</view>
+      <block wx:elif="{{myApp && myApp.status === 'pending'}}">
+        <view class="rd-line">已申请，等待对方选择。</view>
+        <view class="rd-line dim">你的说明：{{myApp.message}}</view>
+        <button class="btn btn-ghost btn-sm rd-apply" bindtap="withdraw">撤回申请</button>
+      </block>
+      <block wx:elif="{{myApp && myApp.status === 'not_selected'}}">
+        <view class="rd-line dim">这一单对方选了别人。可以看看其他需求。</view>
+      </block>
+      <block wx:elif="{{myApp && myApp.status === 'selected'}}">
+        <view class="rd-line">你已被选中，需求已确认。</view>
+      </block>
+      <block wx:else>
+        <textarea class="field-input-area" value="{{message}}" bindinput="onMessage" maxlength="300" placeholder="写一句意向说明，方便对方判断" placeholder-class="ph" show-confirm-bar="{{false}}"></textarea>
+        <button class="btn btn-primary btn-block rd-apply" loading="{{applying}}" bindtap="apply">提交申请</button>
+      </block>
+    </view>
+
+    <view wx:if="{{viewer === 'owner' && request.status === 'open'}}" class="rd-actions">
+      <button class="btn btn-ghost btn-block" bindtap="closeRequest">关闭需求</button>
+    </view>
+
+    <view wx:if="{{actionError}}" class="field-error">{{actionError}}</view>
+
+    <view class="notice">
+      <text>平台不收款、不担保。地址与联系方式请只在确认后交换。</text>
+    </view>
+  </block>
+
+  <view class="safe-bottom"></view>
+</view>

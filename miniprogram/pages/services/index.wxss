@@ -1,12 +1,67 @@
 .sv-head {
-  padding: 24rpx 0 28rpx;
+  padding: 24rpx 0 20rpx;
 }
 
-.sv-sub {
-  margin-top: 6rpx;
+.sv-filters {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 20rpx;
 }
 
-.sv-btn {
-  margin: 36rpx auto 0;
-  width: 300rpx;
+.sv-chip {
+  padding: 10rpx 26rpx;
+  border-radius: 999rpx;
+  background: var(--field);
+  color: var(--ink-2);
+  font-size: 26rpx;
+}
+
+.sv-card {
+  padding: var(--card-pad);
+}
+
+.sv-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.sv-type {
+  font-size: 32rpx;
+  font-weight: 650;
+  color: #3F2E22;
+}
+
+.sv-price {
+  font-size: 30rpx;
+  font-weight: 650;
+  color: var(--coral);
+}
+
+.sv-meta {
+  margin-top: 8rpx;
+  font-size: 26rpx;
+  color: var(--ink-2);
+}
+
+.sv-foot {
+  margin-top: 14rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 24rpx;
+}
+
+.sv-arrow {
+  color: var(--faint);
+  font-size: 30rpx;
+}
+
+.sv-skeleton {
+  height: 180rpx;
+  border-radius: 24rpx;
+}
+
+.sv-publish {
+  margin-top: 28rpx;
 }

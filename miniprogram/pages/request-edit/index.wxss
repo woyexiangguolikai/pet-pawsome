@@ -1,0 +1,51 @@
+.re-body {
+  padding-top: 8rpx;
+}
+
+.re-seg {
+  display: flex;
+  padding: 6rpx;
+  border-radius: 999rpx;
+  background: var(--field);
+  margin-bottom: 28rpx;
+}
+
+.re-seg-item {
+  flex: 1;
+  text-align: center;
+  padding: 14rpx 0;
+  border-radius: 999rpx;
+  color: var(--ink-2);
+  font-size: 28rpx;
+}
+
+.re-seg-item.on {
+  background: var(--card);
+  color: #3F2E22;
+  font-weight: 650;
+}
+
+.re-pair {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.re-free {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.re-holder {
+  height: 180rpx;
+}
+
+.re-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 16rpx 20rpx calc(16rpx + env(safe-area-inset-bottom));
+  background: rgba(253, 246, 236, 0.94);
+}
