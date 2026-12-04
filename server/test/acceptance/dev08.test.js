@@ -315,10 +315,13 @@ test('D08-10 被举报人与未分派运营看不到举报内容', async () => {
 
 test('D08-11 拉黑后不能申请、未中选申请停止参与选择、解除不恢复', async () => {
   await withServer({}, async (ctx) => {
-    // 跨单契约：requests / request_apps 由 #2 建表，本分支以同构临时表验证联动
+    // 跨单契约：requests / request_apps 属 #2。这里在临时库重建为最小同构表，
+    // 使断言语义在「#2 未合入 / 已合入」两种状态下一致（仅测试库，不影响生产 schema）。
     ctx.db.exec(`
-      CREATE TABLE IF NOT EXISTS requests (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open');
-      CREATE TABLE IF NOT EXISTS request_apps (id TEXT PRIMARY KEY, request_id TEXT NOT NULL, applicant_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending');
+      DROP TABLE IF EXISTS request_apps;
+      DROP TABLE IF EXISTS requests;
+      CREATE TABLE requests (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open');
+      CREATE TABLE request_apps (id TEXT PRIMARY KEY, request_id TEXT NOT NULL, applicant_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending');
     `);
     const { token, user } = await loginAs(ctx, 'xiaoman');
     const ayou = await loginAs(ctx, 'ayou');
