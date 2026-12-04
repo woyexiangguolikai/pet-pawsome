@@ -1,0 +1,39 @@
+<nav-bar title="发布" back bind:back="onBack"></nav-bar>
+
+<view class="page-body no-tab cp-body" style="padding-top: {{top}}px">
+  <view class="cp-input">
+    <textarea class="field-input-area cp-text" value="{{text}}" bindinput="onText" maxlength="2000" placeholder="今天发生了什么" placeholder-class="ph" show-confirm-bar="{{false}}"></textarea>
+    <view class="counter">{{textLen}}/2000</view>
+  </view>
+
+  <view class="cp-grid">
+    <view wx:for="{{images}}" wx:key="url" class="cp-cell">
+      <image class="cp-img" src="{{item.url}}" mode="aspectFill"></image>
+      <text class="cp-del" data-index="{{index}}" bindtap="removeImage">×</text>
+    </view>
+    <view wx:if="{{images.length < maxImages}}" class="cp-add" bindtap="addImages">+</view>
+  </view>
+  <view class="cp-hint dim">图片 {{images.length}}/{{maxImages}}，不支持视频</view>
+
+  <view class="cp-sec">
+    <view class="cp-label">话题 <text class="dim">{{picked.length}}/{{maxTopics}}</text></view>
+    <view class="cp-topics">
+      <view wx:for="{{topics}}" wx:key="slug" class="cp-topic {{item.on ? 'on' : ''}}" data-slug="{{item.slug}}" bindtap="toggleTopic">#{{item.title}}</view>
+    </view>
+  </view>
+
+  <view class="cp-sec" wx:if="{{pets.length}}">
+    <view class="cp-label">关联宠物</view>
+    <picker range="{{petLabels}}" value="{{petIndex}}" bindchange="onPet">
+      <view class="field-input">{{petIndex >= 0 ? petLabels[petIndex] : '不关联'}}</view>
+    </picker>
+  </view>
+
+  <view wx:if="{{error}}" class="field-error">{{error}}</view>
+
+  <view class="cp-holder"></view>
+</view>
+
+<view class="cp-bar">
+  <button class="btn btn-primary btn-block" loading="{{submitting}}" bindtap="submit">发布</button>
+</view>

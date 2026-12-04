@@ -1,12 +1,104 @@
 .cm-head {
-  padding: 24rpx 0 28rpx;
+  padding: 24rpx 0 20rpx;
 }
 
-.cm-sub {
-  margin-top: 6rpx;
+.cm-tabs {
+  display: flex;
+  gap: 32rpx;
+  margin-top: 18rpx;
 }
 
-.cm-btn {
-  margin: 36rpx auto 0;
-  width: 240rpx;
+.cm-tab {
+  font-size: 30rpx;
+  color: var(--dim);
+  padding-bottom: 6rpx;
+}
+
+.cm-tab.on {
+  color: #3F2E22;
+  font-weight: 650;
+  border-bottom: 4rpx solid var(--coral);
+}
+
+.cm-card {
+  padding: var(--card-pad);
+}
+
+.cm-author {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+
+.cm-avatar {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 50%;
+  font-size: 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--field);
+  color: var(--ink-2);
+}
+
+.cm-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #3F2E22;
+}
+
+.cm-text {
+  margin-top: 14rpx;
+  font-size: 28rpx;
+  color: var(--ink);
+  line-height: 1.65;
+  word-break: break-word;
+}
+
+.cm-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-top: 14rpx;
+}
+
+.cm-img {
+  width: 200rpx;
+  height: 200rpx;
+  border-radius: 16rpx;
+  background: var(--field);
+}
+
+.cm-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 14rpx;
+}
+
+.cm-foot {
+  margin-top: 14rpx;
+  font-size: 24rpx;
+}
+
+.cm-skeleton {
+  height: 260rpx;
+  border-radius: 24rpx;
+}
+
+.cm-fab {
+  position: fixed;
+  right: 40rpx;
+  bottom: calc(160rpx + env(safe-area-inset-bottom));
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  background: var(--coral);
+  color: #fff;
+  font-size: 30rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8rpx 24rpx rgba(210, 96, 63, 0.32);
 }

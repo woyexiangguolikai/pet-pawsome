@@ -1,0 +1,110 @@
+.cp-body {
+  padding-top: 8rpx;
+}
+
+.cp-input {
+  position: relative;
+}
+
+.cp-text {
+  min-height: 220rpx;
+  padding-bottom: 40rpx;
+}
+
+.cp-input .counter {
+  position: absolute;
+  right: 24rpx;
+  bottom: 14rpx;
+}
+
+.cp-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 20rpx;
+}
+
+.cp-cell {
+  position: relative;
+  width: 200rpx;
+  height: 200rpx;
+  border-radius: 16rpx;
+  overflow: hidden;
+}
+
+.cp-img {
+  width: 200rpx;
+  height: 200rpx;
+}
+
+.cp-del {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 40rpx;
+  height: 40rpx;
+  line-height: 36rpx;
+  text-align: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+  font-size: 28rpx;
+}
+
+.cp-add {
+  width: 200rpx;
+  height: 200rpx;
+  border-radius: 16rpx;
+  border: 1rpx dashed #D8C7B1;
+  color: var(--faint);
+  font-size: 52rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cp-hint {
+  margin-top: 12rpx;
+  font-size: 24rpx;
+}
+
+.cp-sec {
+  margin-top: 28rpx;
+}
+
+.cp-label {
+  font-size: 26rpx;
+  color: var(--ink-2);
+  margin-bottom: 12rpx;
+}
+
+.cp-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.cp-topic {
+  padding: 10rpx 24rpx;
+  border-radius: 999rpx;
+  background: var(--field);
+  color: var(--ink-2);
+  font-size: 26rpx;
+}
+
+.cp-topic.on {
+  background: var(--mint);
+  color: var(--mint-ink);
+}
+
+.cp-holder {
+  height: 180rpx;
+}
+
+.cp-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 16rpx 20rpx calc(16rpx + env(safe-area-inset-bottom));
+  background: rgba(253, 246, 236, 0.94);
+}

@@ -782,7 +782,8 @@ function registerSafety(router, deps) {
     };
   }
 
-  return { sweep, guardProfile, isOps };
+  // createContent 供 #3 的社区模块复用同一条检测流水线（帖子/评论）
+  return { sweep, guardProfile, isOps, createContent };
 }
 
 module.exports = { registerSafety, createLocalProvider, localCheck, REASONS, RETRY_PLAN, MAX_ATTEMPTS };

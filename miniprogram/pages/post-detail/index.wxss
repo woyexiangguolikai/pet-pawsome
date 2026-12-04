@@ -1,0 +1,170 @@
+.pd-body {
+  padding-top: 8rpx;
+}
+
+.pd-author {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  padding: 16rpx 0;
+}
+
+.pd-avatar {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  font-size: 26rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--field);
+  color: var(--ink-2);
+}
+
+.pd-name {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #3F2E22;
+}
+
+.pd-text {
+  font-size: 30rpx;
+  line-height: 1.7;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.pd-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  margin-top: 18rpx;
+}
+
+.pd-img {
+  width: 218rpx;
+  height: 218rpx;
+  border-radius: 16rpx;
+  background: var(--field);
+}
+
+.pd-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 18rpx;
+}
+
+.pd-actions {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 24rpx;
+}
+
+.pd-act {
+  padding: 10rpx 26rpx;
+  border-radius: 999rpx;
+  background: var(--field);
+  color: var(--ink-2);
+  font-size: 26rpx;
+}
+
+.pd-act.on {
+  background: var(--mint);
+  color: var(--mint-ink);
+}
+
+.pd-comments {
+  margin-top: 36rpx;
+}
+
+.pd-title {
+  font-size: 28rpx;
+  font-weight: 650;
+  color: #3F2E22;
+}
+
+.pd-empty {
+  margin-top: 16rpx;
+  font-size: 26rpx;
+}
+
+.pd-comment {
+  margin-top: 20rpx;
+}
+
+.pd-c-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+}
+
+.pd-c-name {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #3F2E22;
+}
+
+.pd-c-reply {
+  font-size: 23rpx;
+}
+
+.pd-c-text {
+  margin-top: 6rpx;
+  font-size: 27rpx;
+  line-height: 1.6;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.pd-c-foot {
+  display: flex;
+  gap: 24rpx;
+  margin-top: 6rpx;
+}
+
+.pd-c-act {
+  font-size: 23rpx;
+  color: var(--dim);
+}
+
+.pd-skeleton {
+  height: 420rpx;
+  border-radius: 24rpx;
+}
+
+.pd-holder {
+  height: 220rpx;
+}
+
+.pd-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 12rpx 20rpx calc(12rpx + env(safe-area-inset-bottom));
+  background: rgba(253, 246, 236, 0.96);
+}
+
+.pd-reply-to {
+  display: flex;
+  justify-content: space-between;
+  font-size: 23rpx;
+  color: var(--dim);
+  padding: 0 4rpx 8rpx;
+}
+
+.pd-cancel {
+  color: var(--coral);
+}
+
+.pd-input-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.pd-input {
+  flex: 1;
+  min-width: 0;
+}

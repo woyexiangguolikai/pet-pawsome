@@ -3,6 +3,8 @@
     "pages/home/index",
     "pages/community/index",
     "pages/services/index",
+    "pages/compose/index",
+    "pages/post-detail/index",
     "pages/me/index",
     "pages/report/index",
     "pages/login/index",

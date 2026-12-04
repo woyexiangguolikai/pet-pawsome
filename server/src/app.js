@@ -1,6 +1,7 @@
 'use strict';
 
 const { registerSafety } = require('./safety');
+const { registerCommunity } = require('./community');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -114,6 +115,9 @@ function createApp(overrides = {}) {
 
   // DEV08：内容安全、举报、拉黑与注销（路由与表结构见 safety.js）
   const safety = registerSafety(router, { db, config, nowMs, nowIso });
+
+  // DEV03：社区发布、信息流与互动（路由与表结构见 community.js）
+  registerCommunity(router, { db, config, nowMs, nowIso, safety });
 
   router.add('GET', '/api/me', async (ctx) => {
     const { user } = authenticate(db, ctx.req);
