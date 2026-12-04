@@ -29,8 +29,9 @@ output/prototype/       冻结的原型（只读，不参与构建）
 
 环境：Node.js ≥ 22.5（用到内置 `node:sqlite`）。
 
+服务端与校验脚本**零第三方依赖**，克隆后无需 `npm install`：
+
 ```bash
-npm install          # 仅装开发依赖（小程序自动化客户端/工具），服务端零依赖
 npm run dev          # 启动 API，默认 http://127.0.0.1:8787
 ```
 

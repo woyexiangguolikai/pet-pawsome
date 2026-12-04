@@ -14,8 +14,5 @@
     "verify": "npm run check && npm test",
     "preview": "node scripts/preview/build.js",
     "preview:shoot": "node scripts/preview/build.js && node scripts/preview/shoot.js"
-  },
-  "devDependencies": {
-    "miniprogram-automator": "^0.13.0"
   }
 }
