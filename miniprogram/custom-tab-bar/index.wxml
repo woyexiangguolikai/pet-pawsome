@@ -1,0 +1,19 @@
+<view class="tb" style="padding-bottom: {{safeBottom}}px">
+  <view class="tb-in">
+    <view
+      wx:for="{{list}}"
+      wx:key="pagePath"
+      class="tb-item {{selected === index ? 'on' : ''}}"
+      data-index="{{index}}"
+      bindtap="onTap"
+    >
+      <view class="ic ic-{{item.icon}}">
+        <view class="p a"></view>
+        <view class="p b"></view>
+        <view class="p c"></view>
+        <view class="p d"></view>
+      </view>
+      <view class="tb-text">{{item.text}}</view>
+    </view>
+  </view>
+</view>

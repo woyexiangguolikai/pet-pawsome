@@ -1,0 +1,8 @@
+.pts-body {
+  padding-top: 8rpx;
+}
+
+.pts-btn {
+  margin: 36rpx auto 0;
+  width: 260rpx;
+}

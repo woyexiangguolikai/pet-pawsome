@@ -1,0 +1,65 @@
+.me-head {
+  padding: 24rpx 0 28rpx;
+}
+
+.me-sub {
+  margin-top: 6rpx;
+}
+
+.me-card {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+}
+
+.me-guest {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+}
+
+.me-guest-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.me-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.me-name {
+  font-size: 34rpx;
+  font-weight: 650;
+  color: #3F2E22;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.me-bio {
+  margin-top: 6rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.me-meta {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: var(--faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-on {
+  background: var(--field);
+}
+
+.me-foot {
+  margin-top: 40rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: var(--faint);
+}

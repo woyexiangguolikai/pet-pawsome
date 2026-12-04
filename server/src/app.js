@@ -1,0 +1,252 @@
+'use strict';
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+const { loadConfig } = require('./config');
+const { openDb, tx, SCHEMA_VERSION } = require('./db');
+const { createWxClient, WxAuthError } = require('./wx');
+const {
+  HttpError, sendJson, sendError, readBody, createRouter, parseUrl
+} = require('./http');
+const {
+  issueSession, authenticate, revokeSession, toPublicUser, newUserId
+} = require('./auth');
+const { validateProfile, charLength } = require('./validate');
+
+const IMAGE_SIGNATURES = [
+  { ext: 'png', test: (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
+  { ext: 'jpg', test: (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  { ext: 'webp', test: (b) => b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP' }
+];
+
+const WX_ERROR_STATUS = {
+  CODE_REQUIRED: 400,
+  CODE_INVALID: 400,
+  WX_LOGIN_FAILED: 401,
+  WX_NOT_CONFIGURED: 503,
+  WX_UNREACHABLE: 502,
+  WX_BAD_RESPONSE: 502
+};
+
+function createApp(overrides = {}) {
+  const config = loadConfig(process.env, overrides);
+  const db = openDb(config.dbPath);
+  const wx = createWxClient(config);
+  const router = createRouter();
+  fs.mkdirSync(config.uploadDir, { recursive: true });
+
+  const nowIso = () => new Date().toISOString();
+
+  /* ----------------------------- 路由 ----------------------------- */
+
+  router.add('GET', '/health', async (ctx) => {
+    sendJson(ctx.res, 200, {
+      ok: true,
+      schemaVersion: SCHEMA_VERSION,
+      authMode: config.authMode,
+      wxConfigured: Boolean(config.wxAppId && config.wxSecret),
+      time: nowIso()
+    });
+  });
+
+  // 登录：先换 openid，成功后才写入。失败一律不落库。
+  router.add('POST', '/api/auth/login', async (ctx) => {
+    const body = await readBody(ctx.req);
+    const code = typeof body.code === 'string' ? body.code : '';
+
+    let identity;
+    try {
+      identity = await wx.exchangeCode(code);
+    } catch (err) {
+      if (err instanceof WxAuthError) {
+        const status = WX_ERROR_STATUS[err.code] || 400;
+        throw new HttpError(status, err.code, err.message, err.extra);
+      }
+      throw err;
+    }
+
+    const result = tx(db, () => {
+      const existing = db.prepare('SELECT * FROM users WHERE openid = ?').get(identity.openid);
+      const at = nowIso();
+
+      if (existing) {
+        db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(at, existing.id);
+        const session = issueSession(db, existing.id, config.sessionTtlDays);
+        return { isNew: false, user: existing, session };
+      }
+
+      const id = newUserId();
+      const nickname = `宠爪用户${String(crypto.randomInt(1000, 9999))}`;
+      db.prepare(
+        `INSERT INTO users (id, openid, nickname, avatar_url, bio, profile_completed, created_at, updated_at, last_login_at)
+         VALUES (?, ?, ?, '', '', 0, ?, ?, ?)`
+      ).run(id, identity.openid, nickname, at, at, at);
+      const user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+      const session = issueSession(db, id, config.sessionTtlDays);
+      return { isNew: true, user, session };
+    });
+
+    sendJson(ctx.res, 200, {
+      token: result.session.token,
+      expiresAt: result.session.expiresAt,
+      isNew: result.isNew,
+      user: toPublicUser(result.user)
+    });
+  });
+
+  router.add('POST', '/api/auth/logout', async (ctx) => {
+    const { token } = authenticate(db, ctx.req);
+    revokeSession(db, token);
+    sendJson(ctx.res, 200, { ok: true });
+  });
+
+  router.add('GET', '/api/session', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    sendJson(ctx.res, 200, { user });
+  });
+
+  router.add('GET', '/api/me', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    sendJson(ctx.res, 200, { user, stats: { pets: 0, requests: 0, posts: 0 } });
+  });
+
+  router.add('PATCH', '/api/me', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const body = await readBody(ctx.req);
+    const parsed = validateProfile(body);
+    if (!parsed.ok) {
+      throw new HttpError(400, 'VALIDATION_FAILED', '资料填写有误，请检查后重试', parsed.fields);
+    }
+
+    const sets = [];
+    const values = [];
+    if ('nickname' in parsed.patch) { sets.push('nickname = ?'); values.push(parsed.patch.nickname); }
+    if ('bio' in parsed.patch) { sets.push('bio = ?'); values.push(parsed.patch.bio); }
+    if ('avatarUrl' in parsed.patch) { sets.push('avatar_url = ?'); values.push(parsed.patch.avatarUrl); }
+    sets.push('profile_completed = ?');
+    values.push(1);
+    sets.push('updated_at = ?');
+    values.push(nowIso());
+
+    db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).run(...values, user.id);
+    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+    sendJson(ctx.res, 200, { user: toPublicUser(row) });
+  });
+
+  // 头像：客户端 chooseAvatar 得到临时文件 → base64 上传 → 落盘并更新资料
+  router.add('POST', '/api/me/avatar', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const body = await readBody(ctx.req, 6 * 1024 * 1024);
+    const raw = typeof body.data === 'string' ? body.data : '';
+    const base64 = raw.startsWith('data:') ? raw.slice(raw.indexOf(',') + 1) : raw;
+    if (!base64) throw new HttpError(400, 'AVATAR_EMPTY', '未收到头像数据');
+
+    let buf;
+    try {
+      buf = Buffer.from(base64, 'base64');
+    } catch {
+      throw new HttpError(400, 'AVATAR_INVALID', '头像数据无法解析');
+    }
+    if (!buf.length) throw new HttpError(400, 'AVATAR_INVALID', '头像数据为空');
+    if (buf.length > config.maxAvatarBytes) {
+      throw new HttpError(413, 'AVATAR_TOO_LARGE', '头像不能超过 2MB');
+    }
+
+    const sig = IMAGE_SIGNATURES.find((s) => s.test(buf));
+    if (!sig) throw new HttpError(415, 'AVATAR_TYPE', '只支持 PNG / JPG / WebP 图片');
+
+    const name = `${user.id}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${sig.ext}`;
+    fs.writeFileSync(path.join(config.uploadDir, name), buf);
+
+    const oldUrl = user.avatarUrl || '';
+    const url = `/uploads/${name}`;
+    db.prepare('UPDATE users SET avatar_url = ?, updated_at = ? WHERE id = ?').run(url, nowIso(), user.id);
+    removeUpload(config.uploadDir, oldUrl);
+
+    const row = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+    sendJson(ctx.res, 200, { user: toPublicUser(row), url });
+  });
+
+  // 宠物档案的读取接口在 #2 实现；此处先给出稳定的空集合，避免外壳使用假数据
+  router.add('GET', '/api/pets', async (ctx) => {
+    authenticate(db, ctx.req);
+    sendJson(ctx.res, 200, { items: [], total: 0 });
+  });
+
+  /* ----------------------------- 静态头像 ----------------------------- */
+
+  async function serveUpload(ctx) {
+    const name = ctx.params.name;
+    if (!/^[A-Za-z0-9._-]+\.(png|jpg|webp)$/.test(name)) {
+      throw new HttpError(404, 'NOT_FOUND', '文件不存在');
+    }
+    const file = path.join(config.uploadDir, name);
+    if (!file.startsWith(config.uploadDir) || !fs.existsSync(file)) {
+      throw new HttpError(404, 'NOT_FOUND', '文件不存在');
+    }
+    const ext = path.extname(name).slice(1);
+    const type = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    const stat = fs.statSync(file);
+    ctx.res.writeHead(200, {
+      'content-type': type,
+      'content-length': stat.size,
+      'cache-control': 'public, max-age=86400'
+    });
+    fs.createReadStream(file).pipe(ctx.res);
+  }
+
+  /* ----------------------------- 派发 ----------------------------- */
+
+  const server = http.createServer(async (req, res) => {
+    const url = parseUrl(req);
+    const pathname = url.pathname;
+
+    try {
+      if (req.method === 'GET' && pathname.startsWith('/uploads/')) {
+        const params = { name: pathname.slice('/uploads/'.length) };
+        await serveUpload({ req, res, params });
+        return;
+      }
+
+      const hit = router.find(req.method, pathname);
+      if (!hit) {
+        if (req.method === 'GET' && (pathname === '/' || pathname === '/api')) {
+          sendJson(res, 200, { service: 'pet-pawsome-api', schemaVersion: SCHEMA_VERSION });
+          return;
+        }
+        throw new HttpError(404, 'NOT_FOUND', '接口不存在');
+      }
+
+      await hit.handler({ req, res, params: hit.params, query: url.searchParams });
+    } catch (err) {
+      if (!(err instanceof HttpError) && !(err instanceof WxAuthError)) {
+        // 不打印请求体，避免把 code / token 写进日志
+        console.error(`[api] ${req.method} ${pathname} -> ${err && err.name}: ${err && err.message}`);
+      }
+      if (!res.headersSent) sendError(res, err);
+    }
+  });
+
+  server.requestTimeout = 15000;
+
+  return {
+    config,
+    db,
+    server,
+    close() {
+      try { db.close(); } catch { /* 已关闭 */ }
+    }
+  };
+}
+
+function removeUpload(dir, url) {
+  if (!url || !url.startsWith('/uploads/')) return;
+  const name = url.slice('/uploads/'.length);
+  if (!/^[A-Za-z0-9._-]+$/.test(name)) return;
+  try { fs.unlinkSync(path.join(dir, name)); } catch { /* 文件可能已不存在 */ }
+}
+
+module.exports = { createApp };

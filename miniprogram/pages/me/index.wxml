@@ -1,0 +1,73 @@
+<view class="page-body" style="padding-top: {{top}}px">
+  <view class="me-head">
+    <view class="h1">我的</view>
+    <view class="sub me-sub">账号、宠物与记录都在这里</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="card">
+    <view class="skeleton" style="width: 50%"></view>
+    <view class="skeleton" style="width: 70%; margin-top: 18rpx"></view>
+  </view>
+
+  <block wx:else>
+    <!-- 未登录 -->
+    <view wx:if="{{!user}}" class="card me-guest">
+      <view class="avatar">宠</view>
+      <view class="me-guest-main">
+        <view class="me-name">还没有登录</view>
+        <view class="sub">登录后可保存档案、发布需求</view>
+      </view>
+      <button class="btn btn-primary btn-sm" bindtap="onLogin">登录</button>
+    </view>
+
+    <!-- 已登录 -->
+    <view wx:else class="card me-card" bindtap="goEdit">
+      <view class="avatar">
+        <image wx:if="{{avatarFull}}" class="avatar-img" src="{{avatarFull}}" mode="aspectFill"></image>
+        <text wx:else>{{initial}}</text>
+      </view>
+      <view class="me-main">
+        <view class="me-name">{{user.nickname}}</view>
+        <view class="sub me-bio">{{user.bio || '还没有简介，点这里补充'}}</view>
+        <view class="me-meta">加入于 {{joinedText}} · 账号 {{idText}}</view>
+      </view>
+      <view class="row-arrow"></view>
+    </view>
+
+    <view wx:if="{{user && !user.profileCompleted}}" class="notice">
+      <text>资料未完善：补上昵称与头像，邻居才能认出你。</text>
+    </view>
+
+    <view class="sec">
+      <view class="sec-title">我的</view>
+    </view>
+
+    <view class="rows">
+      <view class="row" bindtap="goPets" hover-class="row-on">
+        <view class="row-main">
+          <view class="row-title">宠物档案</view>
+          <view class="row-desc">健康资料、提醒与可见范围</view>
+        </view>
+        <view class="row-arrow"></view>
+      </view>
+      <view class="row" bindtap="goEdit" hover-class="row-on">
+        <view class="row-main">
+          <view class="row-title">编辑资料</view>
+          <view class="row-desc">昵称、头像与简介</view>
+        </view>
+        <view class="row-arrow"></view>
+      </view>
+      <view class="row" bindtap="goSettings" hover-class="row-on">
+        <view class="row-main">
+          <view class="row-title">设置</view>
+          <view class="row-desc">账号信息、退出登录</view>
+        </view>
+        <view class="row-arrow"></view>
+      </view>
+    </view>
+
+    <view class="me-foot">宠爪日常 v{{version}} · 仅做同城信息撮合</view>
+  </block>
+
+  <view class="safe-bottom"></view>
+</view>

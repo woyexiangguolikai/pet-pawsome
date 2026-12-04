@@ -1,0 +1,46 @@
+<view class="page-body no-tab" style="padding-top: {{top}}px">
+  <view class="lg-top">
+    <view class="brand">
+      <view class="brand-mark">宠</view>
+      <view class="brand-name">宠爪日常</view>
+    </view>
+
+    <view class="h1 lg-title">登录后开始</view>
+    <view class="sub lg-desc">{{reason || '保存宠物档案、健康资料与服务记录，仅用于识别你的账号'}}</view>
+  </view>
+
+  <view class="card lg-card">
+    <view class="lg-row">
+      <view class="dot"></view>
+      <view class="lg-row-t">仅获取微信标识用于登录</view>
+    </view>
+    <view class="lg-row">
+      <view class="dot"></view>
+      <view class="lg-row-t">不读取通讯录、位置与手机号</view>
+    </view>
+    <view class="lg-row">
+      <view class="dot"></view>
+      <view class="lg-row-t">昵称与头像可稍后在资料页补充</view>
+    </view>
+  </view>
+
+  <view wx:if="{{error}}" class="err">
+    <view class="err-t">{{error}}</view>
+    <view wx:if="{{hint}}" class="err-h">{{hint}}</view>
+  </view>
+
+  <button
+    class="btn btn-primary btn-block lg-btn"
+    loading="{{loading}}"
+    disabled="{{loading}}"
+    bindtap="onLogin"
+  >
+    {{loading ? '正在登录' : '微信一键登录'}}
+  </button>
+  <button class="btn btn-quiet btn-block" bindtap="onCancel" disabled="{{loading}}">
+    暂不授权
+  </button>
+
+  <view class="lg-foot">拒绝授权不会保存任何内容，你可以随时回来登录</view>
+  <view class="safe-bottom"></view>
+</view>

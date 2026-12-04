@@ -1,0 +1,64 @@
+<nav-bar title="设置" back></nav-bar>
+
+<view class="page-body no-tab st-body">
+  <view class="sec">
+    <view class="sec-title">账号</view>
+  </view>
+
+  <view class="rows">
+    <view class="row">
+      <view class="row-main">
+        <view class="row-title">昵称</view>
+      </view>
+      <view class="st-val">{{user.nickname}}</view>
+    </view>
+    <view class="row">
+      <view class="row-main">
+        <view class="row-title">账号 ID</view>
+      </view>
+      <view class="st-val">{{idText}}</view>
+    </view>
+    <view class="row">
+      <view class="row-main">
+        <view class="row-title">加入时间</view>
+      </view>
+      <view class="st-val">{{joinedText}}</view>
+    </view>
+    <view class="row">
+      <view class="row-main">
+        <view class="row-title">登录方式</view>
+      </view>
+      <view class="st-val">微信一键登录</view>
+    </view>
+  </view>
+
+  <view class="notice">
+    <text>当前不强制绑定手机号与实名认证；需要服务保障的环节（如争议处理）会另行说明所需材料。</text>
+  </view>
+
+  <view class="sec">
+    <view class="sec-title">通用</view>
+  </view>
+
+  <view class="rows">
+    <view class="row" bindtap="onClearCache" hover-class="row-on">
+      <view class="row-main">
+        <view class="row-title">清除本地缓存</view>
+        <view class="row-desc">不会退出登录</view>
+      </view>
+      <view class="row-arrow"></view>
+    </view>
+    <view class="row">
+      <view class="row-main">
+        <view class="row-title">版本</view>
+      </view>
+      <view class="st-val">v{{version}}</view>
+    </view>
+  </view>
+
+  <view class="st-logout">
+    <button class="btn btn-ghost btn-block" bindtap="onLogout" disabled="{{busy}}">退出登录</button>
+  </view>
+
+  <view class="st-foot">宠爪日常 · 仅提供同城信息撮合，不参与支付与担保</view>
+</view>

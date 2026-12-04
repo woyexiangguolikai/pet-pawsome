@@ -1,0 +1,118 @@
+.tb {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 90;
+  background: rgba(255, 252, 247, 0.96);
+  border-top: 1px solid rgba(122, 88, 58, 0.08);
+  border-radius: 36rpx 36rpx 0 0;
+  box-shadow: 0 -12rpx 32rpx -22rpx rgba(172, 116, 70, 0.6);
+}
+
+.tb-in {
+  display: flex;
+  align-items: center;
+  height: 112rpx;
+  padding: 0 12rpx;
+}
+
+.tb-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  color: #AD9985;
+  transition: color 0.2s;
+}
+
+.tb-item.on {
+  color: #D2603F;
+}
+
+.tb-text {
+  font-size: 21rpx;
+  font-weight: 600;
+  letter-spacing: 0.5rpx;
+}
+
+/* ---------- 用视图绘制的四个图标，避免依赖位图 ---------- */
+.ic {
+  position: relative;
+  width: 44rpx;
+  height: 44rpx;
+}
+
+.ic .p {
+  position: absolute;
+}
+
+/* 首页：屋顶 + 屋身 */
+.ic-home .a {
+  left: 12rpx;
+  top: 6rpx;
+  width: 22rpx;
+  height: 22rpx;
+  border-left: 4rpx solid currentColor;
+  border-top: 4rpx solid currentColor;
+  transform: rotate(45deg);
+  border-radius: 3rpx;
+}
+
+.ic-home .b {
+  left: 8rpx;
+  top: 22rpx;
+  width: 28rpx;
+  height: 18rpx;
+  border: 4rpx solid currentColor;
+  border-top: 0;
+  border-radius: 0 0 8rpx 8rpx;
+}
+
+/* 社区：三个点 */
+.ic-comm .p {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ic-comm .a { left: 4rpx; top: 8rpx; }
+.ic-comm .b { left: 15rpx; top: 20rpx; }
+.ic-comm .c { left: 26rpx; top: 8rpx; }
+
+/* 服务：四宫格 */
+.ic-serv .p {
+  width: 16rpx;
+  height: 16rpx;
+  border: 4rpx solid currentColor;
+  border-radius: 6rpx;
+}
+
+.ic-serv .a { left: 5rpx; top: 5rpx; }
+.ic-serv .b { left: 23rpx; top: 5rpx; }
+.ic-serv .c { left: 5rpx; top: 23rpx; }
+.ic-serv .d { left: 23rpx; top: 23rpx; }
+
+/* 我的：头 + 肩 */
+.ic-me .a {
+  left: 15rpx;
+  top: 6rpx;
+  width: 14rpx;
+  height: 14rpx;
+  border: 4rpx solid currentColor;
+  border-radius: 50%;
+}
+
+.ic-me .b {
+  left: 8rpx;
+  top: 24rpx;
+  width: 28rpx;
+  height: 16rpx;
+  border: 4rpx solid currentColor;
+  border-bottom: 0;
+  border-radius: 16rpx 16rpx 0 0;
+}

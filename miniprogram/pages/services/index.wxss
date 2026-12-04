@@ -1,0 +1,12 @@
+.sv-head {
+  padding: 24rpx 0 28rpx;
+}
+
+.sv-sub {
+  margin-top: 6rpx;
+}
+
+.sv-btn {
+  margin: 36rpx auto 0;
+  width: 300rpx;
+}

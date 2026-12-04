@@ -1,0 +1,9 @@
+<view class="nb" style="padding-top: {{top}}px">
+  <view class="nb-row">
+    <view wx:if="{{back}}" class="nb-back" hover-class="nb-back-on" bindtap="goBack">
+      <view class="nb-chevron"></view>
+    </view>
+    <view class="nb-title">{{title}}</view>
+    <view class="nb-right"><slot></slot></view>
+  </view>
+</view>

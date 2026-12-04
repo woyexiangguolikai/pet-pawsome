@@ -1,0 +1,104 @@
+.lg-top {
+  padding: 40rpx 8rpx 32rpx;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  margin-bottom: 48rpx;
+}
+
+.brand-mark {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 20rpx;
+  background: linear-gradient(140deg, #F2A468, #D2603F);
+  color: #FFF7EE;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.brand-name {
+  font-size: 27rpx;
+  font-weight: 600;
+  letter-spacing: 2rpx;
+  color: #6E5744;
+}
+
+.lg-title {
+  font-size: 56rpx;
+}
+
+.lg-desc {
+  margin-top: 16rpx;
+  max-width: 560rpx;
+}
+
+.lg-card {
+  margin-top: 40rpx;
+}
+
+.lg-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+}
+
+.lg-row + .lg-row {
+  margin-top: 20rpx;
+}
+
+.dot {
+  width: 12rpx;
+  height: 12rpx;
+  margin-top: 14rpx;
+  border-radius: 50%;
+  background: var(--apr);
+  flex: none;
+}
+
+.lg-row-t {
+  flex: 1;
+  min-width: 0;
+  font-size: 26rpx;
+  color: var(--ink-2);
+  line-height: 1.65;
+}
+
+.err {
+  margin-top: 28rpx;
+  padding: 22rpx 26rpx;
+  border-radius: 24rpx;
+  background: #FDF0EA;
+  border: 1px solid rgba(210, 96, 63, 0.25);
+}
+
+.err-t {
+  font-size: 26rpx;
+  color: #9B4526;
+  line-height: 1.6;
+}
+
+.err-h {
+  margin-top: 10rpx;
+  font-size: 23rpx;
+  color: #A9632F;
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+.lg-btn {
+  margin-top: 44rpx;
+}
+
+.lg-foot {
+  margin-top: 24rpx;
+  text-align: center;
+  font-size: 23rpx;
+  color: var(--faint);
+  line-height: 1.6;
+}
