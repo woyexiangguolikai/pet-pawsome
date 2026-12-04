@@ -1,7 +1,7 @@
 const api = require('../../utils/api');
 const session = require('../../utils/session');
 const fmt = require('../../utils/format');
-const config = require('../../config');
+const avatar = require('../../utils/avatar');
 
 Page({
   data: {
@@ -30,14 +30,21 @@ Page({
       this.setData({ loading: false, user: null, avatarFull: '' });
       return;
     }
+    const raw = avatar.toUrl(user.avatarUrl);
     this.setData({
       loading: false,
       user,
       initial: fmt.initial(user.nickname),
-      avatarFull: user.avatarUrl ? config.apiBase + user.avatarUrl : '',
+      avatarFull: raw,
       joinedText: fmt.formatDate(user.joinedAt),
       idText: fmt.shortId(user.id)
     });
+    if (raw) {
+      avatar.resolve(raw).then((src) => {
+        const cur = this.data.user;
+        if (src && cur && cur.id === user.id && src !== raw) this.setData({ avatarFull: src });
+      });
+    }
   },
 
   onLogin() {

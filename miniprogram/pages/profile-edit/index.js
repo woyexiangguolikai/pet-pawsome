@@ -1,6 +1,7 @@
 const api = require('../../utils/api');
 const session = require('../../utils/session');
 const fmt = require('../../utils/format');
+const avatar = require('../../utils/avatar');
 
 Page({
   data: {
@@ -44,7 +45,7 @@ Page({
     this.setData({
       user,
       loading: false,
-      avatarUrl: user.avatarUrl ? this.absolute(user.avatarUrl) : '',
+      avatarUrl: avatar.toUrl(user.avatarUrl),
       nickname: user.nickname || '',
       nickLen: Array.from(user.nickname || '').length,
       initial: fmt.initial(user.nickname),
@@ -52,15 +53,15 @@ Page({
       bioCount: Array.from(bio).length,
       dirty: false
     });
+    this.showAvatar(user.avatarUrl);
   },
 
-  absolute(url) {
-    if (!url) return '';
-    if (/^https?:\/\//.test(url)) return url;
-    const config = require('../../config');
-    return config.apiBase + url;
+  /** 真机 <image> 不吃 http 远程地址，统一换成下载后的本地文件再渲染 */
+  showAvatar(url) {
+    avatar.resolve(url).then((src) => {
+      if (src !== this.data.avatarUrl) this.setData({ avatarUrl: src });
+    });
   },
-
   onNickname(e) {
     const v = e.detail.value;
     this.setData({
@@ -92,13 +93,15 @@ Page({
             getApp().setUser(r.user);
             this.setData({
               uploading: false,
-              avatarUrl: this.absolute(r.url),
+              avatarUrl: avatar.toUrl(r.url),
               'user.avatarUrl': r.url
             });
+            this.showAvatar(r.url);
             wx.showToast({ title: '头像已更新', icon: 'none' });
           })
           .catch((err) => {
-            this.setData({ uploading: false, avatarUrl: this.absolute(this.data.user.avatarUrl || '') });
+            this.setData({ uploading: false });
+            this.showAvatar(this.data.user && this.data.user.avatarUrl);
             wx.showToast({ title: err.message || '头像上传失败', icon: 'none' });
           });
       },
