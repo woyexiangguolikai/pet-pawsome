@@ -16,7 +16,9 @@ const DEFAULTS = {
   wxSecret: '',
   sessionTtlDays: 30,
   maxAvatarBytes: 2 * 1024 * 1024,
-  requestTimeoutMs: 8000
+  requestTimeoutMs: 8000,
+  // 运营敏感字段访问：需数据分类签核后才可开启（产品决定 Q7）
+  opsSensitiveAccess: false
 };
 
 function loadConfig(env = process.env, overrides = {}) {
@@ -30,6 +32,7 @@ function loadConfig(env = process.env, overrides = {}) {
   if (env.WX_APPID) cfg.wxAppId = String(env.WX_APPID).trim();
   if (env.WX_SECRET) cfg.wxSecret = String(env.WX_SECRET).trim();
   cfg.allowMockAuth = env.ALLOW_MOCK_AUTH === '1' || String(env.ALLOW_MOCK_AUTH).toLowerCase() === 'true';
+  cfg.opsSensitiveAccess = env.OPS_SENSITIVE_ACCESS === '1' || String(env.OPS_SENSITIVE_ACCESS).toLowerCase() === 'true';
 
   Object.assign(cfg, overrides);
   cfg.dbPath = cfg.dbPath || path.join(cfg.dataDir, 'app.db');

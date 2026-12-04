@@ -547,10 +547,102 @@ view, text, image, button, input, textarea, scroll-view {
   margin: 18.00px auto 0;
   width: 130.00px;
 }
+
+.pts-tabs {
+  display: flex;
+  gap: 6.00px;
+  margin: 4.00px 0 10.00px;
+}
+
+.pts-tab {
+  padding: 6.00px 14.00px;
+  border-radius: 499.50px;
+  background: #fff;
+  color: #8a7561;
+  font-size: 13.00px;
+  line-height: 1.4;
+}
+
+.pts-tab.on {
+  background: #4a3728;
+  color: #fff;
+}
+
+.pts-count {
+  font-size: 11.00px;
+  opacity: 0.7;
+  margin-left: 2.00px;
+}
+
+.pts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8.00px;
+}
+
+.pts-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fff;
+  border-radius: 12.00px;
+  padding: 13.00px 12.00px;
+}
+
+.pts-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.pts-name {
+  font-size: 15.00px;
+  font-weight: 600;
+  color: #3a2b20;
+}
+
+.pts-meta {
+  margin-top: 3.00px;
+  font-size: 12.00px;
+  color: #8a7561;
+}
+
+.pts-acts {
+  display: flex;
+  gap: 10.00px;
+  flex-shrink: 0;
+}
+
+.pts-act {
+  font-size: 12.00px;
+  color: #8a7561;
+  padding: 4.00px 2.00px;
+}
+
+.pts-act.danger {
+  color: #c2410c;
+}
+
+.pts-holder {
+  height: 80.00px;
+}
+
+.pts-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 8.00px 10.00px calc(8.00px + 0px);
+  background: rgba(253, 246, 236, 0.94);
+}
+
+.pts-add {
+  width: 100%;
+}
 </style>
 </head>
 <body>
-<div class="nb" style="padding-top: 24px"><div class="nb-row"><div class="nb-back"><div class="nb-chevron"></div></div><div class="nb-title">宠物档案</div><div class="nb-right"></div></div></div><div class="page-body no-tab pts-body"><div class="empty"><div class="empty-title">还没有宠物档案</div><div class="empty-desc">多宠档案、健康资料与按单授权正在建设中，完成后可在这里添加第一只宠物。</div></div><div class="notice"><span >档案默认仅自己可见；接单方只有在订单内获得授权后才能查看健康摘要。</span></div></div>
+<div class="nb" style="padding-top: 24px"><div class="nb-row"><div class="nb-back"><div class="nb-chevron"></div></div><div class="nb-title">宠物档案</div><div class="nb-right"></div></div></div><div class="page-body no-tab pts-body"><div class="pts-tabs"><div class="pts-tab">
+      在养 <span class="pts-count">/</span></div><div class="pts-tab">已归档</div></div><div class="empty"><div class="empty-title"></div></div><div class="pts-holder"></div></div><div class="pts-bar"><button class="btn btn-primary pts-add">新增宠物</button></div>
 
 </body>
 </html>

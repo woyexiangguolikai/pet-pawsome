@@ -1,0 +1,97 @@
+{
+  "width": 375,
+  "height": 812,
+  "dpr": 2,
+  "pages": [
+    {
+      "page": "13-pets-list",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "dpr": 2
+      },
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false,
+      "fixedBottomBar": true,
+      "lastRow": "pts-list",
+      "lastRowBottom": 263,
+      "barTop": 748,
+      "clearancePx": 485,
+      "scrolledToBottom": true,
+      "lastRowReachable": true
+    },
+    {
+      "page": "14-pets-archived",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "dpr": 2
+      },
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false,
+      "fixedBottomBar": true,
+      "lastRow": "pts-list",
+      "lastRowBottom": 186,
+      "barTop": 748,
+      "clearancePx": 562,
+      "scrolledToBottom": true,
+      "lastRowReachable": true
+    },
+    {
+      "page": "15-pet-edit",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "dpr": 2
+      },
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false,
+      "fixedBottomBar": true,
+      "lastRow": "field pe-row",
+      "lastRowBottom": 611,
+      "barTop": 748,
+      "clearancePx": 137,
+      "scrolledToBottom": true,
+      "lastRowReachable": true
+    },
+    {
+      "page": "16-pet-edit-error",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "dpr": 2
+      },
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false,
+      "fixedBottomBar": true,
+      "lastRow": "field pe-row",
+      "lastRowBottom": 657,
+      "barTop": 748,
+      "clearancePx": 91,
+      "scrolledToBottom": true,
+      "lastRowReachable": true
+    },
+    {
+      "page": "17-pets-list-scroll",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "dpr": 2
+      },
+      "scrollWidth": 375,
+      "scrollHeight": 832,
+      "overflow": false,
+      "fixedBottomBar": true,
+      "lastRow": "pts-list",
+      "lastRowBottom": 708,
+      "barTop": 748,
+      "clearancePx": 40,
+      "scrolledToBottom": true,
+      "lastRowReachable": true
+    }
+  ]
+}

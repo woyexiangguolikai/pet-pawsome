@@ -1,0 +1,67 @@
+<nav-bar title="{{id ? '编辑档案' : '新增宠物'}}" back bind:back="onBackTap"></nav-bar>
+
+<view class="page-body no-tab pe-body">
+  <view wx:if="{{loading}}" class="card">
+    <view class="skeleton" style="width: 45%"></view>
+    <view class="skeleton" style="width: 70%; margin-top: 18rpx"></view>
+  </view>
+
+  <block wx:else>
+    <view class="field {{errors.name ? 'bad' : ''}}">
+      <view class="field-label">
+        <text>名字</text>
+        <text class="counter">{{nameLen}}/20</text>
+      </view>
+      <input class="field-input" value="{{name}}" placeholder="例如：布丁" placeholder-class="ph" maxlength="20" bindinput="onName" />
+    </view>
+    <view wx:if="{{errors.name}}" class="field-error">{{errors.name}}</view>
+
+    <view class="field">
+      <view class="field-label"><text>种类</text></view>
+      <picker range="{{speciesLabels}}" value="{{speciesIndex}}" bindchange="onSpecies">
+        <view class="field-input pe-pick">{{speciesLabels[speciesIndex]}}</view>
+      </picker>
+    </view>
+
+    <view class="field {{errors.breed ? 'bad' : ''}}">
+      <view class="field-label"><text>品种</text></view>
+      <input class="field-input" value="{{breed}}" placeholder="选填" placeholder-class="ph" maxlength="30" bindinput="onBreed" />
+    </view>
+    <view wx:if="{{errors.breed}}" class="field-error">{{errors.breed}}</view>
+
+    <view class="field">
+      <view class="field-label"><text>性别</text></view>
+      <picker range="{{sexLabels}}" value="{{sexIndex}}" bindchange="onSex">
+        <view class="field-input pe-pick">{{sexLabels[sexIndex]}}</view>
+      </picker>
+    </view>
+
+    <view class="field {{errors.birthday ? 'bad' : ''}}">
+      <view class="field-label">
+        <text>生日</text>
+        <text wx:if="{{ageLabel}}" class="counter">{{ageLabel}}</text>
+      </view>
+      <picker mode="date" value="{{birthday}}" end="{{today}}" bindchange="onBirthday">
+        <view class="field-input pe-pick">{{birthday || '选填'}}</view>
+      </picker>
+    </view>
+    <view wx:if="{{errors.birthday}}" class="field-error">{{errors.birthday}}</view>
+
+    <view class="field {{errors.weightKg ? 'bad' : ''}}">
+      <view class="field-label"><text>体重（kg）</text></view>
+      <input class="field-input" type="digit" value="{{weight}}" placeholder="选填，最多两位小数" placeholder-class="ph" bindinput="onWeight" />
+    </view>
+    <view wx:if="{{errors.weightKg}}" class="field-error">{{errors.weightKg}}</view>
+
+    <view class="field pe-row">
+      <view class="field-label"><text>社区展示</text></view>
+      <switch checked="{{visibility === 'community'}}" color="#C2410C" bindchange="onVisibility" />
+    </view>
+  </block>
+
+  <view class="pe-holder"></view>
+</view>
+
+<view class="pe-bar">
+  <button class="btn btn-primary pe-save" loading="{{saving}}" bindtap="onSave">保存</button>
+</view>

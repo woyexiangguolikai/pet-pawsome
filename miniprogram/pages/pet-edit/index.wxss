@@ -1,0 +1,31 @@
+.pe-body {
+  padding-top: 8rpx;
+}
+
+.pe-pick {
+  color: #3a2b20;
+  line-height: 1.5;
+}
+
+.pe-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pe-holder {
+  height: 160rpx;
+}
+
+.pe-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 16rpx 20rpx calc(16rpx + env(safe-area-inset-bottom));
+  background: rgba(253, 246, 236, 0.94);
+}
+
+.pe-save {
+  width: 100%;
+}
