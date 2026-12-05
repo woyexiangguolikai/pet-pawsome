@@ -299,6 +299,133 @@ const CASES = [
       appealReason: '',
       appealSent: false
     }
+  },
+  {
+    // 会话长列表：地址卡 + 健康摘要 + 多轮消息，检查末条与输入区不被遮挡
+    name: '18-order-chat-scroll',
+    page: 'order-chat',
+    data: {
+      top: 24,
+      id: 'o_1',
+      loading: false,
+      error: '',
+      myId: 'u1',
+      viewer: 'owner',
+      order: {
+        id: 'o_1', status: 'in_progress', statusLabel: '履约中', terminal: false,
+        serviceLabel: '遛狗', serviceDate: '2026-12-10', district: '青秀区', areaText: '青秀山北门',
+        price: '52', petName: '布丁'
+      },
+      peer: { id: 'u2', nickname: '阿柚', avatarUrl: '' },
+      session: { openedAt: '2026-12-04T02:00:00.000Z', lastMessageAt: '2026-12-04T02:40:00.000Z', readOnly: false, canSend: true, code: 'ACTIVE' },
+      address: { shared: true, level: 'detail', canRead: true, code: 'SHARED_DETAIL', notice: '发布方已分享详细地址，请勿转发。', closed: false },
+      health: { code: 'GRANTED', allowed: true },
+      healthSummary: {
+        fields: [
+          { key: 'allergies', label: '过敏原及避忌', provided: true, text: '花生过敏' },
+          { key: 'limits', label: '本次照护限制', provided: true, text: '不进卧室' },
+          { key: 'meds', label: '当前用药注意', provided: false, text: '' }
+        ]
+      },
+      blocked: false,
+      presetOnly: false,
+      presets: [],
+      messages: [
+        { id: 'm01', senderId: 'u1', kind: 'text', text: '明天 10 点在北门见面，牵引绳在鞋柜第二层。', createdAt: '12-04 02:10' },
+        { id: 'm02', senderId: 'u2', kind: 'text', text: '收到，我提前十分钟到。', createdAt: '12-04 02:12' },
+        { id: 'm03', senderId: 'u1', kind: 'address', address: { level: 'detail', areaText: '青秀区 青秀山北门', text: '南宁市青秀区凤岭南路 12 号 3 栋 501', closed: false, notice: '发布方已分享详细地址' }, createdAt: '12-04 02:13' },
+        { id: 'm04', senderId: 'u2', kind: 'text', text: '布丁怕生，我进门会先坐着等它闻一闻。', createdAt: '12-04 02:15' },
+        { id: 'm05', senderId: 'u1', kind: 'text', text: '好，零食在餐边柜，一次一小把。', createdAt: '12-04 02:18' },
+        { id: 'm06', senderId: 'u2', kind: 'text', text: '出发了，预计 09:52 到北门。', createdAt: '12-04 02:20' },
+        { id: 'm07', senderId: 'u1', kind: 'text', text: '辛苦，回来把牵引绳挂回原处就行。', createdAt: '12-04 02:22' },
+        { id: 'm08', senderId: 'u2', kind: 'text', text: '已到家，布丁喝了半碗水，状态正常。', createdAt: '12-04 02:30' },
+        { id: 'm09', senderId: 'u1', kind: 'text', text: '谢谢，照片我看到了。', createdAt: '12-04 02:33' },
+        { id: 'm10', senderId: 'u2', kind: 'text', text: '明天同一时间可以继续。', createdAt: '12-04 02:36' },
+        { id: 'm11', senderId: 'u1', kind: 'text', text: '可以，明天见。', createdAt: '12-04 02:38' },
+        { id: 'm12', senderId: 'u2', kind: 'text', text: '好的，明天见。', createdAt: '12-04 02:40' }
+      ],
+      input: '',
+      sending: false,
+      actionError: ''
+    }
+  },
+  {
+    // 撤回/终态后的地址卡：只留区县与关闭提示，不出现门牌
+    name: '19-order-chat-revoked',
+    page: 'order-chat',
+    data: {
+      top: 24,
+      id: 'o_2',
+      loading: false,
+      error: '',
+      myId: 'u2',
+      viewer: 'provider',
+      order: {
+        id: 'o_2', status: 'cancelled', statusLabel: '已取消', terminal: true,
+        serviceLabel: '上门喂食', serviceDate: '2026-12-09', district: '兴宁区', areaText: '朝阳广场',
+        price: '38', petName: '橘子'
+      },
+      peer: { id: 'u1', nickname: '小满', avatarUrl: '' },
+      session: { openedAt: '2026-12-04T02:00:00.000Z', lastMessageAt: '2026-12-04T03:00:00.000Z', readOnly: true, canSend: false, code: 'SESSION_READ_ONLY' },
+      address: { shared: false, level: 'area', canRead: false, closed: true, code: 'ADDRESS_REVOKED', notice: '发布方已撤回地址，后续不可查看。' },
+      health: { code: 'GRANTED', allowed: true },
+      healthSummary: {
+        fields: [
+          { key: 'allergies', label: '过敏原及避忌', provided: true, text: '花生过敏' },
+          { key: 'limits', label: '本次照护限制', provided: false, text: '' },
+          { key: 'meds', label: '当前用药注意', provided: false, text: '' }
+        ]
+      },
+      blocked: false,
+      presetOnly: false,
+      presets: [],
+      messages: [
+        { id: 'm21', senderId: 'u1', kind: 'text', text: '这单先取消，家里临时有事。', createdAt: '12-04 02:50' },
+        { id: 'm22', senderId: 'u1', kind: 'address', address: { level: 'area', areaText: '兴宁区 朝阳广场', text: '', closed: true, code: 'ADDRESS_REVOKED', notice: '发布方已撤回地址，后续不可查看。' }, createdAt: '12-04 02:51' },
+        { id: 'm23', senderId: 'u2', kind: 'text', text: '好的，下次再约。', createdAt: '12-04 03:00' }
+      ],
+      input: '',
+      sending: false,
+      actionError: ''
+    }
+  },
+  {
+    // 拉黑期间：输入区换为预设短语，健康卡不展示
+    name: '20-order-chat-blocked',
+    page: 'order-chat',
+    data: {
+      top: 24,
+      id: 'o_3',
+      loading: false,
+      error: '',
+      myId: 'u2',
+      viewer: 'provider',
+      order: {
+        id: 'o_3', status: 'confirmed', statusLabel: '已确认', terminal: false,
+        serviceLabel: '遛狗', serviceDate: '2026-12-11', district: '青秀区', areaText: '南湖公园',
+        price: '45', petName: '团子'
+      },
+      peer: { id: 'u1', nickname: '小满', avatarUrl: '' },
+      session: { openedAt: '2026-12-04T02:00:00.000Z', lastMessageAt: null, readOnly: false, canSend: true, code: 'ACTIVE' },
+      address: { shared: true, level: 'detail', canRead: false, closed: true, code: 'ADDRESS_BLOCKED', notice: '你们之间存在拉黑关系，地址不再展示。' },
+      health: { code: 'BLOCKED', allowed: false },
+      healthSummary: null,
+      blocked: true,
+      presetOnly: true,
+      presets: [
+        { key: 'on_the_way', text: '我在路上了，会按约定时间到达。' },
+        { key: 'arrived', text: '我已到达约定地点。' },
+        { key: 'late', text: '我可能晚到一会儿，请稍等。' },
+        { key: 'done', text: '本次服务已完成，请确认。' },
+        { key: 'dispute', text: '有争议，请联系平台处理。' }
+      ],
+      messages: [
+        { id: 'm31', senderId: 'u1', kind: 'text', text: '按约定时间过来就行。', createdAt: '12-04 02:10' }
+      ],
+      input: '',
+      sending: false,
+      actionError: ''
+    }
   }
 ];
 

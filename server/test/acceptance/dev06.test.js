@@ -679,9 +679,10 @@ test('D06-17 终态后所有状态操作拒绝，未中选申请人全程不可�
       assert.equal(res.status, 409, `${path} 应拒绝，实际 ${res.status}`);
     }
 
+    // 地址关闭的具体 code 由 #5 决定（#5 R1 起为 ADDRESS_CLOSED），本单只断言拒绝
     const addr = await api(ctx, 'GET', `/api/requests/${id}/address`, { token: ayou.token });
     assert.equal(addr.status, 403, '终态后接单方不能再读地址');
-    assert.equal(addr.body.error.code, 'ADDRESS_FORBIDDEN');
+    assert.equal(JSON.stringify(addr.body).includes('凤岭南路'), false);
 
     const outsider = await api(ctx, 'GET', `/api/orders/${id}`, { token: zhou.token });
     assert.equal(outsider.status, 403, '未中选者看不到订单详情');

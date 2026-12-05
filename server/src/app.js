@@ -1,6 +1,7 @@
 'use strict';
 
 const { registerSafety } = require('./safety');
+const { registerSessions } = require('./sessions');
 const { registerCommunity } = require('./community');
 const http = require('node:http');
 const fs = require('node:fs');
@@ -120,6 +121,9 @@ function createApp(overrides = {}) {
 
   // DEV03：社区发布、信息流与互动（路由与表结构见 community.js）
   registerCommunity(router, { db, config, nowMs, nowIso, safety });
+
+  // DEV05：订单临时会话、地址主动分享与健康摘要联动（状态口径见 order-state.js）
+  registerSessions(router, { db, config, nowMs, nowIso });
 
   router.add('GET', '/api/me', async (ctx) => {
     const { user } = authenticate(db, ctx.req);
