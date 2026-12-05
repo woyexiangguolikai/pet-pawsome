@@ -8,7 +8,7 @@
 
 | 层 | 内容 |
 |---|---|
-| 服务端 | `server/src/ops.js`（新增，1168 行）：运营账号、会话、工单、处置、账号治理、规则版本、异常单扫描、双表审计 |
+| 服务端 | `server/src/ops.js`（新增，约 1180 行）：运营账号、会话、工单、处置、账号治理、规则版本、异常单扫描、双表审计 |
 | 数据表 | 新增 `ops_staff`、`ops_cases`、`ops_case_events`、`ops_decisions`、`ops_access_log`、`ops_audit_log`、`rule_versions`、`rule_items`；`sanctions` 追加 `expires_at`/`case_id`/`lifted_by` |
 | 事件接入 | `safety.js`：举报创建与去重分支生成 `report` 工单；`fulfillment.js`：申诉创建生成 `appeal` 工单；`app.js`：`sweep` 附带 `sweepAbnormalOrders()` |
 | 处置生效 | `safety.js` 新增 `assertPublishAllowed`：`mute`/`ban`/`restrict` 直接 403（`ACCOUNT_MUTED`/`ACCOUNT_BANNED`/`ACCOUNT_RESTRICTED`），`/api/capabilities` 同步返回 false；`requests.js` 发布需求前同样校验 |
