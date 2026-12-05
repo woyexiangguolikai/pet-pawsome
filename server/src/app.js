@@ -22,6 +22,7 @@ const { registerPets } = require('./pets');
 const { registerRequests } = require('./requests');
 const { registerFulfillment } = require('./fulfillment');
 const { registerNotifications } = require('./notifications');
+const { registerOps } = require('./ops');
 
 const IMAGE_SIGNATURES = [
   { ext: 'png', test: (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
@@ -133,8 +134,11 @@ function createApp(overrides = {}) {
     wechatSend: typeof overrides.wechatSend === 'function' ? overrides.wechatSend : createWechatSender(config, db)
   });
 
+  // DEV09：运营鉴权、统一工单、处置回执与审计（表结构与路由见 ops.js）
+  const ops = registerOps(router, { db, config, nowMs, nowIso, notifications });
+
   // DEV08：内容安全、举报、拉黑与注销（路由与表结构见 safety.js）
-  const safety = registerSafety(router, { db, config, nowMs, nowIso });
+  const safety = registerSafety(router, { db, config, nowMs, nowIso, ops });
 
   // DEV03：社区发布、信息流与互动（路由与表结构见 community.js）
   registerCommunity(router, { db, config, nowMs, nowIso, safety });
@@ -217,10 +221,10 @@ function createApp(overrides = {}) {
   registerPets(router, { db, tx, config, nowMs, nowIso, onHealthSaved });
 
   // DEV04：需求发布、申请与原子选人（路由与表结构见 requests.js）
-  registerRequests(router, { db, tx, config, nowMs, nowIso, notifications });
+  registerRequests(router, { db, tx, config, nowMs, nowIso, notifications, safety });
 
   // DEV06：履约状态、协商取消与互评信用（状态口径见 order-state.js）
-  const fulfillment = registerFulfillment(router, { db, tx, config, nowMs, nowIso, notifications });
+  const fulfillment = registerFulfillment(router, { db, tx, config, nowMs, nowIso, notifications, ops });
 
 
   /* ----------------------------- 静态头像 ----------------------------- */
@@ -245,6 +249,41 @@ function createApp(overrides = {}) {
     fs.createReadStream(file).pipe(ctx.res);
   }
 
+  /* --------------------------- 运营后台静态页 --------------------------- */
+
+  const OPS_DIR = path.resolve(__dirname, '..', '..', 'ops');
+  const OPS_TYPES = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'application/javascript; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.svg': 'image/svg+xml'
+  };
+
+  async function serveOps(pathname, res) {
+    const rel = pathname.replace(/^\/ops\/?/, '') || 'index.html';
+    if (!/^[A-Za-z0-9._/-]+$/.test(rel) || rel.includes('..')) {
+      throw new HttpError(404, 'NOT_FOUND', '文件不存在');
+    }
+    const file = path.join(OPS_DIR, rel);
+    if (!file.startsWith(OPS_DIR) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      throw new HttpError(404, 'NOT_FOUND', '文件不存在');
+    }
+    const stat = fs.statSync(file);
+    ctxResWrite(res, file, stat);
+  }
+
+  function ctxResWrite(res, file, stat) {
+    const ext = path.extname(file);
+    res.writeHead(200, {
+      'content-type': OPS_TYPES[ext] || 'text/plain; charset=utf-8',
+      'content-length': stat.size,
+      'cache-control': 'no-store',
+      'x-frame-options': 'DENY',
+      'referrer-policy': 'no-referrer'
+    });
+    fs.createReadStream(file).pipe(res);
+  }
+
   /* ----------------------------- 派发 ----------------------------- */
 
   const server = http.createServer(async (req, res) => {
@@ -252,6 +291,10 @@ function createApp(overrides = {}) {
     const pathname = url.pathname;
 
     try {
+      if (req.method === 'GET' && (pathname === '/ops' || pathname.startsWith('/ops/'))) {
+        await serveOps(pathname, res);
+        return;
+      }
       if (req.method === 'GET' && pathname.startsWith('/uploads/')) {
         const params = { name: pathname.slice('/uploads/'.length) };
         await serveUpload({ req, res, params });
@@ -287,7 +330,9 @@ function createApp(overrides = {}) {
     const moderation = await safety.sweep();
     const orders = fulfillment.sweepOrderTimeouts();
     const reminders = await notifications.sweepReminders();
-    return { moderation, orders, reminders };
+    // 异常订单：已确认、开始后 24 小时无状态变化，进运营队列（不自动判定违约）
+    const abnormalOrders = ops.sweepAbnormalOrders();
+    return { moderation, orders, reminders, abnormalOrders };
   }
 
   return {

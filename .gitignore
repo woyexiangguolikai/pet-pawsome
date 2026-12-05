@@ -23,3 +23,6 @@ Thumbs.db
 # 验收脚本临时产物
 tools/_tmp/
 tools/.out/
+
+# 本地试跑数据（README 中的运营后台示例）
+.tmp/
