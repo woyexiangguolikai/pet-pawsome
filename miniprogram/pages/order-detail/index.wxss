@@ -1,0 +1,111 @@
+.od-body {
+  padding-top: 8rpx;
+}
+
+.od-skeleton {
+  height: 320rpx;
+}
+
+.od-head {
+  padding: var(--card-pad);
+}
+
+.od-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.od-type {
+  font-size: 34rpx;
+  font-weight: 650;
+  color: #3F2E22;
+}
+
+.od-status {
+  font-size: 24rpx;
+}
+
+.od-status-done {
+  color: var(--ink-3);
+}
+
+.od-line {
+  margin-top: 10rpx;
+  font-size: 26rpx;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+
+.od-link {
+  color: #8A5A2B;
+}
+
+.od-title {
+  font-size: 28rpx;
+  font-weight: 650;
+  color: #3F2E22;
+  margin-bottom: 6rpx;
+}
+
+.od-banner {
+  border-left: 6rpx solid var(--coral);
+}
+
+.od-banner-title,
+.od-note-title {
+  font-size: 28rpx;
+  font-weight: 650;
+  color: #3F2E22;
+}
+
+.od-actions {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 20rpx;
+  flex-wrap: wrap;
+}
+
+.od-textarea {
+  width: 100%;
+  min-height: 160rpx;
+  margin-top: 12rpx;
+  padding: 20rpx;
+  box-sizing: border-box;
+  font-size: 28rpx;
+  line-height: 1.6;
+  background: #FFFCF7;
+  border: 1rpx solid var(--line);
+  border-radius: 16rpx;
+}
+
+.od-error {
+  margin: 20rpx 0;
+  padding: 20rpx;
+  font-size: 26rpx;
+  color: #B4472F;
+  background: #FFF1EC;
+  border-radius: 16rpx;
+}
+
+.od-footer {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 24rpx;
+}
+
+.od-main-btn {
+  flex: 1;
+}
+
+.od-sub-btn {
+  flex: 0 0 200rpx;
+}
+
+.od-done {
+  margin-top: 24rpx;
+}
+
+.od-safe {
+  height: 48rpx;
+}

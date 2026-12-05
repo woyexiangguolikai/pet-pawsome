@@ -1,0 +1,88 @@
+<nav-bar title="订单详情" back></nav-bar>
+
+<view class="page-body no-tab od-body" style="padding-top: {{top}}px">
+  <view wx:if="{{error}}" class="empty">
+    <view class="empty-title">没能加载</view>
+    <view class="empty-desc">{{error}}</view>
+  </view>
+
+  <view wx:elif="{{loading}}" class="skeleton od-skeleton"></view>
+
+  <block wx:else>
+    <view class="card od-head">
+      <view class="od-head-row">
+        <text class="od-type">{{order.serviceLabel}}</text>
+        <text class="tag od-status {{order.terminal ? 'od-status-done' : ''}}">{{order.statusLabel}}</text>
+      </view>
+      <view class="od-line">{{order.serviceDate}} · {{order.district}} {{order.areaText}}</view>
+      <view class="od-line dim">{{order.petName || '宠物'}} · ¥{{order.price}}/次 · 平台不收款</view>
+    </view>
+
+    <view wx:if="{{order.flow.cancel}}" class="card od-banner">
+      <view class="od-banner-title">{{order.flow.cancel.byMe ? '你发起了取消' : order.flow.cancel.requesterName + ' 发起了取消'}}</view>
+      <view class="od-line">原因：{{order.flow.cancel.reason}}</view>
+      <view class="od-line dim">{{order.flow.cancel.byMe ? '等待对方同意，同意前订单状态不变。' : '同意后订单立即取消；不同意则保持当前状态。'}}</view>
+      <view wx:if="{{order.flow.canConsent}}" class="od-actions">
+        <button class="btn btn-primary btn-sm" bindtap="consent">同意取消</button>
+        <button class="btn btn-ghost btn-sm" bindtap="refuse">再协商</button>
+      </view>
+    </view>
+
+    <view wx:if="{{order.flow.completion}}" class="card od-banner">
+      <view class="od-banner-title">{{order.flow.completion.byMe ? '你已申请完成' : order.flow.completion.requesterName + ' 申请完成'}}</view>
+      <view class="od-line dim">{{order.flow.completion.byMe ? '等待对方确认；24 小时无异议自动完成。' : '确认后订单完成，双方 7 天内可互评。'}}</view>
+      <view wx:if="{{order.flow.canConfirm}}" class="od-actions">
+        <button class="btn btn-primary btn-sm" bindtap="confirmComplete">确认完成</button>
+        <button class="btn btn-ghost btn-sm" bindtap="toggleObject">有异议</button>
+      </view>
+    </view>
+
+    <view wx:if="{{order.flow.objection}}" class="card od-note">
+      <view class="od-note-title">对方提出过完成异议</view>
+      <view class="od-line">{{order.flow.objection.reason}}</view>
+      <view class="od-line dim">订单保持履约中，可继续沟通后重新申请完成。</view>
+    </view>
+
+    <view class="card">
+      <view class="od-title">参与双方</view>
+      <view class="od-line od-link" data-id="{{order.owner.id}}" bindtap="openProfile">发布方：{{order.owner.nickname}}</view>
+      <view class="od-line od-link" wx:if="{{order.provider}}" data-id="{{order.provider.id}}" bindtap="openProfile">接单方：{{order.provider.nickname}}</view>
+      <view class="od-line dim">{{order.rules.note}}</view>
+    </view>
+
+    <view wx:if="{{objectOpen}}" class="card">
+      <view class="od-title">完成异议</view>
+      <textarea class="od-textarea" placeholder="说明哪里还没完成，例如照片、时长或交接" value="{{objectionReason}}" bindinput="onObjection" maxlength="300" />
+      <view class="od-actions">
+        <button class="btn btn-primary btn-sm" bindtap="submitObjection">提交异议</button>
+        <button class="btn btn-ghost btn-sm" bindtap="toggleObject">取消</button>
+      </view>
+    </view>
+
+    <view wx:if="{{cancelOpen}}" class="card">
+      <view class="od-title">取消原因</view>
+      <textarea class="od-textarea" placeholder="填写 1–300 字，对方会看到" value="{{cancelReason}}" bindinput="onCancelReason" maxlength="300" />
+      <view class="od-actions">
+        <button class="btn btn-primary btn-sm" bindtap="submitCancel">发起取消</button>
+        <button class="btn btn-ghost btn-sm" bindtap="toggleCancel">再想想</button>
+      </view>
+    </view>
+
+    <view wx:if="{{actionError}}" class="od-error">{{actionError}}</view>
+
+    <view class="od-footer">
+      <button wx:if="{{order.flow.canStart}}" class="btn btn-primary od-main-btn" bindtap="start">开始履约</button>
+      <button wx:elif="{{order.flow.canComplete}}" class="btn btn-primary od-main-btn" bindtap="complete">申请完成</button>
+      <button wx:elif="{{order.review.open}}" class="btn btn-primary od-main-btn" bindtap="openReview">去评价</button>
+      <button wx:else class="btn btn-ghost od-main-btn" bindtap="openChat">订单会话</button>
+      <button wx:if="{{order.flow.canCancel}}" class="btn btn-ghost od-sub-btn" bindtap="toggleCancel">取消订单</button>
+    </view>
+
+    <view wx:if="{{order.terminal && !order.review.open && order.review.mySubmitted}}" class="card od-done">
+      <view class="od-line dim">你已提交本单评价，可在评价页查看公开状态。</view>
+      <button class="btn btn-ghost btn-sm" bindtap="openReview">查看评价</button>
+    </view>
+
+    <view class="od-safe"></view>
+  </block>
+</view>

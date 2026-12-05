@@ -1,6 +1,7 @@
 'use strict';
 
 const { registerSafety } = require('./safety');
+const { registerSessions } = require('./sessions');
 const { registerCommunity } = require('./community');
 const http = require('node:http');
 const fs = require('node:fs');
@@ -19,6 +20,7 @@ const {
 const { validateProfile, charLength } = require('./validate');
 const { registerPets } = require('./pets');
 const { registerRequests } = require('./requests');
+const { registerFulfillment } = require('./fulfillment');
 
 const IMAGE_SIGNATURES = [
   { ext: 'png', test: (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
@@ -120,6 +122,9 @@ function createApp(overrides = {}) {
   // DEV03：社区发布、信息流与互动（路由与表结构见 community.js）
   registerCommunity(router, { db, config, nowMs, nowIso, safety });
 
+  // DEV05：订单临时会话、地址主动分享与健康摘要联动（状态口径见 order-state.js）
+  registerSessions(router, { db, config, nowMs, nowIso });
+
   router.add('GET', '/api/me', async (ctx) => {
     const { user } = authenticate(db, ctx.req);
     sendJson(ctx.res, 200, { user, stats: { pets: 0, requests: 0, posts: 0 } });
@@ -197,6 +202,9 @@ function createApp(overrides = {}) {
   // DEV04：需求发布、申请与原子选人（路由与表结构见 requests.js）
   registerRequests(router, { db, tx, config, nowMs, nowIso });
 
+  // DEV06：履约状态、协商取消与互评信用（状态口径见 order-state.js）
+  const fulfillment = registerFulfillment(router, { db, tx, config, nowMs, nowIso });
+
   /* ----------------------------- 静态头像 ----------------------------- */
 
   async function serveUpload(ctx) {
@@ -257,7 +265,11 @@ function createApp(overrides = {}) {
     config,
     db,
     server,
-    sweep: () => safety.sweep(),
+    sweep: async () => {
+      const n = await safety.sweep();
+      fulfillment.sweepOrderTimeouts();
+      return n;
+    },
     close() {
       try { db.close(); } catch { /* 已关闭 */ }
     }

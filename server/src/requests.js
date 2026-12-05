@@ -24,6 +24,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { HttpError, sendJson, readBody } = require('./http');
 const { authenticate } = require('./auth');
+const { createAddressAccess } = require('./address-access');
 
 const SERVICE_TYPES = { dog_walking: '遛狗', cat_feeding: '上门喂食' };
 const DOG_SIZES = ['小型', '中型', '大型'];
@@ -243,6 +244,8 @@ function registerRequests(router, { db, tx, config, nowMs, nowIso }) {
   db.exec(SCHEMA);
 
   const vault = vaultFor(config.dataDir);
+  // 地址可见性统一由 address-access 裁决（含主动分享、精度、撤回、拉黑、终态）
+  const addressAccess = createAddressAccess({ db, openSealed: (sealed) => vault.open(sealed) });
 
   function ensureColumn(table, column, ddl) {
     const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
@@ -470,9 +473,11 @@ function registerRequests(router, { db, tx, config, nowMs, nowIso }) {
     const role = viewer ? isParticipant(row, viewer.id) : null;
 
     const payload = { request: publicView({ ...row, apply_count: appCount(row.id) }), viewer: role || 'guest' };
+    // 详情页与独立地址接口同源：都由 address-access 按当前授权决定可见字段
+    if (role) payload.address = addressAccess.view(row, role);
     // 发布方在自己的需求详情里可以直接看到完整地址与选人进度
     if (role === 'owner') {
-      payload.request.address = vault.open(row.address_sealed || '') || row.address || '';
+      payload.request.address = payload.address.address;
       payload.request.version = Number(row.version || 1);
       payload.request.selectedProviderId = row.selected_provider_id || null;
     }
@@ -741,15 +746,17 @@ function registerRequests(router, { db, tx, config, nowMs, nowIso }) {
     const row = loadRequest(ctx.params.id);
     if (!row) throw new HttpError(404, 'REQUEST_NOT_FOUND', '需求不存在');
     const role = isParticipant(row, user.id);
-    if (!role) throw new HttpError(403, 'ADDRESS_FORBIDDEN', '无法查看该地址');
-    if (role === 'provider' && row.status !== CONFIRMED) {
-      throw new HttpError(403, 'ADDRESS_FORBIDDEN', '无法查看该地址');
-    }
+    // 保留 #4 的路由名，语义收敛为 #5 的统一授权：中选不等于可读门牌
+    const view = addressAccess.read(row, role);
     sendJson(ctx.res, 200, {
-      requestId: row.id,
-      district: row.district,
-      areaText: row.area_text,
-      address: vault.open(row.address_sealed || '') || row.address || ''
+      requestId: view.orderId,
+      level: view.level,
+      district: view.district,
+      areaText: view.areaText,
+      address: view.address,
+      canRead: view.canRead,
+      code: view.code,
+      notice: view.notice
     }, { 'cache-control': 'no-store' });
   });
 

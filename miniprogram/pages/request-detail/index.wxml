@@ -18,6 +18,15 @@
       <view class="rd-line dim">{{request.petName || '宠物'}} · {{request.applyCount}} 人申请 · {{request.status === 'open' ? '待接单' : request.status === 'confirmed' ? '已确认' : request.status === 'cancelled' ? '已取消' : '已失效'}}</view>
     </view>
 
+    <view wx:if="{{(viewer === 'owner' || viewer === 'provider') && request.status !== 'open'}}" class="card">
+      <view class="rd-title">订单</view>
+      <view class="rd-line dim">已确认的订单在这里查看履约进度、协商取消与互评。</view>
+      <view class="rd-actions">
+        <button class="btn btn-primary btn-sm" bindtap="openOrder">查看订单</button>
+        <button class="btn btn-ghost btn-sm" bindtap="openChat">订单会话</button>
+      </view>
+    </view>
+
     <view class="card">
       <view class="rd-title">服务要求</view>
       <view wx:if="{{request.serviceType === 'dog_walking'}}" class="rd-line">体型 {{request.dogSize}} · {{request.leashNote}}</view>
@@ -25,10 +34,16 @@
       <view wx:if="{{request.notes}}" class="rd-line dim">{{request.notes}}</view>
     </view>
 
-    <view wx:if="{{address}}" class="card">
+    <view wx:if="{{address && address.canRead}}" class="card">
       <view class="rd-title">详细地址</view>
-      <view class="rd-line">{{address}}</view>
-      <view class="rd-line dim">只有你与对方能看到，请勿转发。</view>
+      <view class="rd-line">{{address.address}}</view>
+      <view class="rd-line dim">{{address.notice}}</view>
+    </view>
+
+    <view wx:elif="{{viewer === 'provider' && address && !address.closed}}" class="card">
+      <view class="rd-title">详细地址</view>
+      <view class="rd-line dim">{{address.notice}}</view>
+      <view class="rd-line dim">{{address.district}} {{address.areaText}}</view>
     </view>
 
     <view wx:if="{{viewer === 'owner' && applicants.length}}" class="card">
@@ -46,7 +61,7 @@
 
     <view wx:if="{{viewer === 'guest' || viewer === 'provider'}}" class="card">
       <view class="rd-title">{{viewer === 'provider' ? '你是本单接单方' : '想接这一单？'}}</view>
-      <view wx:if="{{viewer === 'provider'}}" class="rd-line dim">需求已确认，无需再次确认。详细地址在上方，费用与时间请在会话里对齐。</view>
+      <view wx:if="{{viewer === 'provider'}}" class="rd-line dim">{{address && address.canRead ? '详细地址在上方，费用与时间请在会话里对齐。' : '门牌由对方在会话里主动分享后可见，费用与时间请在会话里对齐。'}}</view>
       <block wx:elif="{{myApp && myApp.status === 'pending'}}">
         <view class="rd-line">已申请，等待对方选择。</view>
         <view class="rd-line dim">你的说明：{{myApp.message}}</view>

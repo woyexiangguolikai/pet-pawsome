@@ -1,0 +1,98 @@
+<nav-bar title="订单评价" back></nav-bar>
+
+<view class="page-body no-tab rv-body" style="padding-top: {{top}}px">
+  <view wx:if="{{error}}" class="empty">
+    <view class="empty-title">没能加载</view>
+    <view class="empty-desc">{{error}}</view>
+  </view>
+
+  <view wx:elif="{{loading}}" class="skeleton rv-skeleton"></view>
+
+  <block wx:else>
+    <view class="card rv-head">
+      <view class="rv-title">{{order.serviceLabel}} · {{order.serviceDate}}</view>
+      <view class="rv-line dim">{{order.petName || '宠物'}} · {{order.statusLabel}}</view>
+      <view class="rv-line dim">平台只做信息撮合，评价用于双方判断，不影响需求排序。</view>
+    </view>
+
+    <view wx:if="{{mine}}" class="card">
+      <view class="rv-title">我的评价</view>
+      <view wx:for="{{mine.dimensions}}" wx:key="key" class="rv-row">
+        <text class="rv-dim">{{item.label}}</text>
+        <text class="rv-score">{{item.score ? item.score + ' 星' : '未评'}}</text>
+      </view>
+      <view wx:if="{{mine.text}}" class="rv-line rv-text">{{mine.text}}</view>
+      <view wx:if="{{mine.tags.length}}" class="rv-tags">
+        <text wx:for="{{mine.tags}}" wx:key="*this" class="tag">{{item}}</text>
+      </view>
+      <view class="rv-line dim">{{mine.outcome === 'cancelled' ? '取消后评价：单独展示，不计入服务好评率。' : '已提交，不可修改。'}}</view>
+      <view wx:if="{{mine.canAppeal}}" class="rv-actions">
+        <button class="btn btn-ghost btn-sm" bindtap="toggleAppeal">申诉</button>
+      </view>
+      <view wx:elif="{{mine.appealStatus === 'submitted'}}" class="rv-line dim">申诉处理中；申诉不会删除评价。</view>
+    </view>
+
+    <view wx:if="{{peer}}" class="card">
+      <view class="rv-title">对方评价</view>
+      <view wx:for="{{peer.dimensions}}" wx:key="key" class="rv-row">
+        <text class="rv-dim">{{item.label}}</text>
+        <text class="rv-score">{{item.score ? item.score + ' 星' : '未评'}}</text>
+      </view>
+      <view wx:if="{{peer.text}}" class="rv-line rv-text">{{peer.text}}</view>
+      <view wx:if="{{peer.tags.length}}" class="rv-tags">
+        <text wx:for="{{peer.tags}}" wx:key="*this" class="tag">{{item}}</text>
+      </view>
+    </view>
+
+    <view wx:elif="{{state.peerSubmitted}}" class="card">
+      <view class="rv-line dim">对方已提交评价，双方都提交后公开。</view>
+    </view>
+
+    <view wx:if="{{!mine && state.open}}" class="card">
+      <view class="rv-title">给这次服务打分</view>
+      <view wx:for="{{dimensions}}" wx:key="key" class="rv-dim-row">
+        <text class="rv-dim">{{item.label}}</text>
+        <view class="rv-stars">
+          <text
+            wx:for="{{stars}}"
+            wx:for-item="star"
+            wx:key="*this"
+            class="rv-star {{scores[item.key] >= star ? 'on' : ''}}"
+            data-key="{{item.key}}"
+            data-value="{{star}}"
+            bindtap="setScore"
+          >★</text>
+        </view>
+      </view>
+      <textarea class="rv-textarea" placeholder="可选：说说这次体验（最多 300 字）" value="{{text}}" bindinput="onText" maxlength="300" />
+      <view class="rv-tags">
+        <text
+          wx:for="{{tags}}"
+          wx:key="*this"
+          class="tag rv-tag {{pickedTags.indexOf(item) >= 0 ? 'on' : ''}}"
+          data-tag="{{item}}"
+          bindtap="toggleTag"
+        >{{item}}</text>
+      </view>
+      <view wx:if="{{state.outcome === 'cancelled'}}" class="rv-line dim">这是取消后评价，单独展示，不计入服务好评率。</view>
+      <button class="btn btn-primary rv-submit" loading="{{submitting}}" bindtap="submit">提交评价</button>
+    </view>
+
+    <view wx:if="{{!mine && !state.open}}" class="card">
+      <view class="rv-line">{{state.code === 'REVIEW_EXPIRED' ? '评价期已过，不能补评。' : '当前订单还不能评价。'}}</view>
+      <view wx:if="{{state.deadline}}" class="rv-line dim">截止时间：{{state.deadline}}</view>
+    </view>
+
+    <view wx:if="{{appealOpen}}" class="card">
+      <view class="rv-title">评价申诉</view>
+      <textarea class="rv-textarea" placeholder="说明申诉理由（5–300 字），运营审核后会留痕" value="{{appealReason}}" bindinput="onAppeal" maxlength="300" />
+      <view class="rv-actions">
+        <button class="btn btn-primary btn-sm" bindtap="submitAppeal">提交申诉</button>
+        <button class="btn btn-ghost btn-sm" bindtap="toggleAppeal">取消</button>
+      </view>
+    </view>
+
+    <view wx:if="{{actionError}}" class="rv-error">{{actionError}}</view>
+    <view class="rv-safe"></view>
+  </block>
+</view>

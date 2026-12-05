@@ -1,0 +1,97 @@
+{
+  "width": 375,
+  "height": 812,
+  "dpr": 2,
+  "pages": [
+    {
+      "page": "18-order-chat-scroll",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "dpr": 2
+      },
+      "scrollWidth": 375,
+      "scrollHeight": 1601,
+      "overflow": false,
+      "fixedBottomBar": false,
+      "lastRow": "oc-safe",
+      "lastRowBottom": 788,
+      "barTop": null,
+      "clearancePx": null,
+      "scrolledToBottom": true,
+      "lastRowReachable": true
+    },
+    {
+      "page": "19-order-chat-revoked",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "dpr": 2
+      },
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false,
+      "fixedBottomBar": false,
+      "lastRow": "oc-safe",
+      "lastRowBottom": 759,
+      "barTop": null,
+      "clearancePx": null,
+      "scrolledToBottom": true,
+      "lastRowReachable": true
+    },
+    {
+      "page": "20-order-chat-blocked",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "dpr": 2
+      },
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false,
+      "fixedBottomBar": false,
+      "lastRow": "oc-safe",
+      "lastRowBottom": 628,
+      "barTop": null,
+      "clearancePx": null,
+      "scrolledToBottom": true,
+      "lastRowReachable": true
+    },
+    {
+      "page": "21-profile-credit",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "dpr": 2
+      },
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false,
+      "fixedBottomBar": false,
+      "lastRow": "pf-safe",
+      "lastRowBottom": 686,
+      "barTop": null,
+      "clearancePx": null,
+      "scrolledToBottom": true,
+      "lastRowReachable": true
+    },
+    {
+      "page": "22-review-stars",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "dpr": 2
+      },
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false,
+      "fixedBottomBar": false,
+      "lastRow": "rv-safe",
+      "lastRowBottom": 632,
+      "barTop": null,
+      "clearancePx": null,
+      "scrolledToBottom": true,
+      "lastRowReachable": true
+    }
+  ]
+}
