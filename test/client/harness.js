@@ -44,7 +44,8 @@ function createHarness(options = {}) {
     modal: [],
     sheet: [],
     login: 0,
-    loading: 0
+    loading: 0,
+    stopPullDown: 0
   };
 
   const emitted = [];
@@ -101,6 +102,7 @@ function createHarness(options = {}) {
     switchTab(opts) { calls.switchTab.push(opts.url); if (opts.success) opts.success({}); },
     reLaunch(opts) { calls.switchTab.push(opts.url); },
     showToast(opts) { calls.toast.push(opts.title); },
+    stopPullDownRefresh() { calls.stopPullDown += 1; },
     showLoading() { calls.loading += 1; },
     hideLoading() { calls.loading -= 1; },
     showModal(opts) {

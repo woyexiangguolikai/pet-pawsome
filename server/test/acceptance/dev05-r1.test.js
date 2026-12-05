@@ -209,11 +209,14 @@ test('R1-04 重新分享后新卡片可读，已撤回的旧卡片保持关闭�
     const session = await api(ctx, 'GET', `/api/orders/${id}/session`, { token: ayou.token });
     const cards = session.body.messages.filter((m) => m.kind === 'address');
     assert.equal(cards.length, 2);
-    const [oldCard, newCard] = cards;
-    assert.equal(oldCard.address.closed, true, '已撤回的卡片不因新分享而复活');
-    assert.equal(oldCard.address.text, '');
-    assert.equal(newCard.address.closed, false);
-    assert.equal(newCard.address.text, ADDRESS);
+    // 注入时钟下两条卡的 created_at 相同，按 id 排序不稳定：按 closed 区分而不是按位置
+    const closedCards = cards.filter((m) => m.address.closed);
+    const openCards = cards.filter((m) => !m.address.closed);
+    assert.equal(closedCards.length, 1, '已撤回的卡片不因新分享而复活');
+    assert.equal(closedCards[0].address.text, '');
+    assert.equal(closedCards[0].address.code, 'ADDRESS_REVOKED');
+    assert.equal(openCards.length, 1, '新卡可读');
+    assert.equal(openCards[0].address.text, ADDRESS);
   });
 });
 

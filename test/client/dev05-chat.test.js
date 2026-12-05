@@ -249,6 +249,42 @@ test('D05-C6 拉黑后切预设短语：不发自由文本，只按 key 提交',
   assert.equal(page.data.messages.length, 2);
 });
 
+test('D05-C8 刷新触发方式：只有进入页面或下拉才拉新消息，不自带轮询', async () => {
+  let reads = 0;
+  const h = createHarness({
+    user: { id: 'u2' },
+    routes: {
+      'GET /api/orders/o_1/session': () => {
+        reads += 1;
+        return sessionPayload({
+          messages: reads === 1
+            ? [{ id: 'm1', orderId: 'o_1', senderId: 'u1', kind: 'text', text: '明天见', images: [], createdAt: '2026-12-04T02:10:00.000Z' }]
+            : [
+              { id: 'm1', orderId: 'o_1', senderId: 'u1', kind: 'text', text: '明天见', images: [], createdAt: '2026-12-04T02:10:00.000Z' },
+              { id: 'm2', orderId: 'o_1', senderId: 'u1', kind: 'text', text: '我在北门等你', images: [], createdAt: '2026-12-04T02:20:00.000Z' }
+            ]
+        });
+      }
+    }
+  });
+  const page = h.load('pages/order-chat/index.js', { id: 'o_1' });
+  page.onShow();
+  await flush(6);
+  assert.equal(page.data.messages.length, 1);
+  assert.equal(h.calls.request.filter((c) => c.method === 'GET').length, 1);
+
+  // 未刷新：页面不自行轮询，列表保持旧快照
+  await flush(30);
+  assert.equal(h.calls.request.filter((c) => c.method === 'GET').length, 1);
+
+  // 下拉刷新：重新拉取并合并新消息
+  page.onPullDownRefresh();
+  await flush(8);
+  assert.equal(h.calls.request.filter((c) => c.method === 'GET').length, 2);
+  assert.equal(page.data.messages.length, 2);
+  assert.ok(h.calls.toast.length >= 0);
+});
+
 test('D05-C7 撤回/终态后重读：地址字段与卡片文本一起被清空', async () => {
   let reads = 0;
   const h = createHarness({

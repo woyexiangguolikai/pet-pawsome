@@ -58,9 +58,9 @@
 
 ## 五、未测与边界（不计入通过）
 
-1. **375px 实际渲染**：会话气泡、地址卡、只读底栏只做静态结构与宽度校验，未纳入离线预览截图用例集。
+1. **375px 真机视觉**：R1 已补离线预览截图（`docs/screenshots/18-order-chat-scroll.png`、`19-order-chat-revoked.png`、`20-order-chat-blocked.png`），仍非微信运行环境；长列表滚动惯性、键盘顶起输入区需真机复核。
 2. **图片消息**：接口接受最多 5 个已上传 URL 并做文本/二维码标记检测，未接图像识别；真实图片审核归 #10。
-3. **会话实时性**：进入页面拉取，无 WebSocket/轮询；新消息需重进或下拉刷新（原型亦为进入即拉取）。
+3. **会话实时性**：进入页面拉取，无 WebSocket/轮询；刷新触发点为 `onShow`（进入/返回）、下拉刷新、发送成功后本地追加。实测：对方发送后，未刷新的页面保持旧快照（`D05-C8` 第 30 个 tick 仍只有 1 次 GET），下拉后重新拉取并合并（2 次 GET、2 条消息）。双方可见时点=下一次刷新，实时推送仍未验证。
 4. **订阅消息**：只落站内通知，未调用微信订阅消息（#7/#10）。
 5. **终态由 #6 写入**：本分支用例用直接写库模拟 `status + terminal_at`，真实取消/完成路径在 #6 与 `verify/dev05-06-joint` 联验分支覆盖。
 
@@ -68,7 +68,7 @@
 
 | 项 | 影响 | 下一步 |
 |---|---|---|
-| #4 遗留地址接口 | `GET /api/requests/:id/address` 仍是「选人后可读门牌」，比本单「主动分享」更宽；本单只补终态拒绝，未改已验收的 D04-16 | 由负责人在 #10 前裁定是否收敛（需同步改 D04-16）；当前同一接单方在未分享时仍可通过遗留接口读到门牌，属已知分歧 |
+| #4 遗留地址接口 | R1 已收敛：`GET /api/requests/:id/address`、需求详情、会话摘要、历史地址卡共用 `address-access.js` 的同一裁决；中选不再自动可读门牌，D04-16 断言已同步更新 | 无待裁项；合并时以本分支为准 |
 | 订单主键 | `order_id = request_id`；`orders` 仅镜像 | #6/#10 按同一约定接入 |
 | 健康摘要内容 | 本单只读 `care_grants` 判定状态，内容仍走 #2 接口，不复制健康数据 | 保持 #2 为唯一数据源 |
 
@@ -87,3 +87,79 @@
 | J05 | 终态 30 天后会话 410、地址 `ADDRESS_CLOSED`、评价 `REVIEW_EXPIRED` 三者一致 | 通过 |
 
 联验分支全量：`npm test` 178 / 178，`npm run check` 通过（页面 17 · 文件 68）。
+
+## 八、R1 返修（2026-12-05）
+
+派单：[#5 R1](https://github.com/woyexiangguolikai/pet-pawsome/issues/5#issuecomment-7431154189)。主动分享地址是 #17 的合并条件。
+
+### 8.1 统一授权（`server/src/address-access.js`）
+
+| 入口 | 处理 |
+|---|---|
+| `GET /api/orders/:id/address` | 共用裁决；关闭态 403，未分享/仅小区 200 + 空 `address` |
+| `GET /api/requests/:id/address`（#4 遗留） | 同上，不再「中选即读门牌」 |
+| `GET /api/services/requests/:id`（详情） | 返回 `address` 视图，字段按授权裁剪 |
+| `GET /api/orders/:id/session` | 只给精度与状态，不内联门牌 |
+| 历史地址卡 | 按「该卡对应的分享记录」逐张裁决；已撤回的旧卡不因新分享复活 |
+
+判定顺序（接单方）：终态 `ADDRESS_CLOSED` → 拉黑 `ADDRESS_BLOCKED` → 平台暂停 `ADDRESS_SUSPENDED` → 未进行中 → 分享精度（`SHARED_DETAIL` / `SHARED_AREA` / `ADDRESS_NOT_SHARED`）。发布方始终可读自己的地址。
+
+### 8.2 拉黑收紧
+
+| 项 | 行为 |
+|---|---|
+| 自由文本 | 409 `BLOCKED_TEXT_ONLY` |
+| 图片 | 409 `BLOCKED_MEDIA` |
+| 预设短语 | 允许；文案由服务端按 key 取，忽略客户端文本 |
+| 新地址分享 | 409 `ADDRESS_BLOCKED` |
+| 健康卡 | 接单方侧 `health.code=BLOCKED`，页面不渲染 |
+| 既有地址卡 | 读取时关闭，`text=''` |
+| 解除拉黑 | 恢复自由文本、地址与健康卡（R1-05 覆盖） |
+
+### 8.3 逐条结果（`server/test/acceptance/dev05-r1.test.js`，8/8）
+
+| ID | 验收点 | 证据 |
+|---|---|---|
+| R1-01 | 中选未分享，三入口一致无门牌 | 三处均 200 + `address=''` + `ADDRESS_NOT_SHARED`；响应不含街号、保留模糊地点 |
+| R1-02 | 精度由服务端裁决 | 仅分享小区 → 三处 `SHARED_AREA` + 空地址；分享详细 → 三处 `SHARED_DETAIL` + 完整地址 |
+| R1-03 | 撤回后三入口关闭 | `order`/`legacy` 403 `ADDRESS_REVOKED`，详情 `canRead=false`，历史卡 `text=''`，发布方仍可读 |
+| R1-04 | 旧卡不复活 | 撤回后再分享：旧卡 `closed=true`，新卡可读 |
+| R1-05 | 拉黑期间只留预设短语 | 地址三入口 `ADDRESS_BLOCKED`、健康 `BLOCKED`、文本/图片/新地址拒绝、预设短语成功且忽略客户端文本、解除后恢复 |
+| R1-06 | 三种终态一致 | `completed/cancelled/expired` 均 403 `ADDRESS_CLOSED`，卡片关闭，发布方可读 |
+| R1-07 | 未中选者与游客 | 未中选者 403、游客 401/200 详情无地址字段；响应不含门牌 |
+| R1-08 | 摘要不内联门牌 | 会话摘要无 `address` 文本；仅地址卡按权限渲染；非参与者读消息 403 |
+
+页面用例：`D05-C6`（拉黑切预设、不发自由文本）、`D05-C7`（重读清空地址与卡片）、`D05-C8`（无轮询，仅进入/下拉刷新）均通过。
+
+### 8.4 375px 证据
+
+| 场景 | 文件 | 结果 |
+|---|---|---|
+| 会话长列表（12 条 + 地址卡 + 健康摘要） | `docs/screenshots/18-order-chat-scroll.png` | `scrollWidth=375`、`height=1601`、末行可达 |
+| 撤回/终态后的地址卡 | `docs/screenshots/19-order-chat-revoked.png` | 无街号，卡片标「已关闭」，底部为只读提示 |
+| 拉黑后的输入区 | `docs/screenshots/20-order-chat-blocked.png` | 预设短语胶囊 5 枚完整可见，无输入框，无健康卡 |
+| 布局报告 | `docs/screenshots/layout-report-dev05-r1.json` | 见 `18/19/20` 条目 |
+
+### 8.5 消息刷新方式与实测
+
+- 触发点：`onShow`（首次进入、从其他页返回）、下拉刷新（`enablePullDownRefresh`）、发送成功后本地追加。
+- 双方可见时点：对方发送 → 落库 + 站内通知；本端需下一次刷新才看到。`D05-C8` 实测：等待 30 个 tick 仍只有 1 次 `GET`，下拉后第 2 次 `GET` 并合并第 2 条消息。
+- 无 WebSocket、无轮询；实时推送仍未验证，归 #10。
+
+### 8.6 命令与结果
+
+| 命令 | 结果 |
+|---|---|
+| `node --test server/test/acceptance/dev05.test.js` | 16 / 16 |
+| `node --test server/test/acceptance/dev05-r1.test.js` | 8 / 8 |
+| `node --test server/test/acceptance/dev04.test.js` | 17 / 17（D04-16 已按 R1 更新） |
+| `node --test test/client/dev05-chat.test.js` | 8 / 8 |
+| `npm test` | 161 / 161，0 跳过 |
+| `npm run check` | 通过（页面 15 · 文件 60 · 事件绑定 97） |
+| `PREVIEW_FILTER=18,19,20 node scripts/preview/shoot.js` | 3 / 3 页无横向溢出且末行可达 |
+
+### 8.7 仍未验证
+
+- 真实微信图片审核与订阅消息触达（#10，需授权环境）。
+- 真机长列表滚动、键盘顶起与截图外的交互细节。
+- 会话实时推送。
