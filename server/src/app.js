@@ -123,13 +123,14 @@ function createApp(overrides = {}) {
     sendJson(ctx.res, 200, { user });
   });
 
-  // DEV07：站内消息、订阅模板授权与健康提醒（表结构、去重与惰性排期见 notifications.js）
+  // DEV07：站内消息、订阅模板授权与健康提醒（表结构、去重与到点扫描见 notifications.js）
   const notifications = registerNotifications(router, {
     db,
     config,
     nowMs,
     nowIso,
-    wechatSend: createWechatSender(config, db)
+    // 测试与本地取证可注入发送器，默认走微信适配器（mock 模式只模拟，不触网）
+    wechatSend: typeof overrides.wechatSend === 'function' ? overrides.wechatSend : createWechatSender(config, db)
   });
 
   // DEV08：内容安全、举报、拉黑与注销（路由与表结构见 safety.js）
@@ -278,17 +279,24 @@ function createApp(overrides = {}) {
 
   server.requestTimeout = 15000;
 
+  /**
+   * 一次完整扫描：内容重试、订单时限、提醒到点。
+   * 三个子任务各自带条件更新，重复执行与并发执行都不会产生第二条结果。
+   */
+  async function runSweep() {
+    const moderation = await safety.sweep();
+    const orders = fulfillment.sweepOrderTimeouts();
+    const reminders = await notifications.sweepReminders();
+    return { moderation, orders, reminders };
+  }
+
   return {
     config,
     db,
     server,
-    sweep: async () => {
-      const n = await safety.sweep();
-      fulfillment.sweepOrderTimeouts();
-      // 提醒与时限任务一样是惰性判定：没有内置定时器，靠访问或运维调用触发
-      await notifications.sweepReminders();
-      return n;
-    },
+    // 兼容既有调用与断言：返回值仍是本轮重试的内容条数
+    sweep: async () => (await runSweep()).moderation,
+    sweepReport: runSweep,
     notifications,
     close() {
       try { db.close(); } catch { /* 已关闭 */ }

@@ -33,6 +33,7 @@ output/prototype/       冻结的原型（只读，不参与构建）
 
 ```bash
 npm run dev          # 启动 API，默认 http://127.0.0.1:8787
+npm run worker       # 只跑后台扫描（提醒到点、订单时限、内容重试），不监听端口
 ```
 
 服务端环境变量：
@@ -44,6 +45,7 @@ npm run dev          # 启动 API，默认 http://127.0.0.1:8787
 | `ALLOW_MOCK_AUTH` | 用 mock 时必填 | 必须为 `1`；且 `NODE_ENV=production` 时进程拒绝启动 |
 | `PORT` / `HOST` | 否 | 默认 `8787` / `127.0.0.1` |
 | `DATA_DIR` | 否 | SQLite 与头像目录，默认 `server/data`（已 gitignore） |
+| `SWEEP_INTERVAL_MS` | 否 | 后台扫描节拍，默认 `60000`；低于 1000 按 1000 处理。详见 `docs/运维-提醒调度.md` |
 
 本地没有小程序凭据时：
 
@@ -66,7 +68,7 @@ AUTH_MODE=mock ALLOW_MOCK_AUTH=1 npm run dev
 
 ```bash
 npm run check        # 小程序静态校验：页面/TabBar 完整性、事件绑定、组件引用、宽度约束
-npm test             # 44 项自动化测试（接口 29 + 小程序页面逻辑 15）
+npm test             # 全量自动化测试（接口验收 + 页面逻辑）
 npm run verify       # check + test
 npm run preview:shoot  # 375px 离线布局预览 + 截图 + 横向溢出检查
 ```

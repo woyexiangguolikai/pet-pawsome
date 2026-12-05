@@ -6,7 +6,8 @@
  * 三条边界，写死在实现里：
  *  1. 站内消息是主链路：任何事件都先落库，微信订阅只是附加通道，未授权不影响站内可查。
  *  2. 订阅消息受「用户主动授权 + 配额」双重约束：一次授权只换一次发送，配额用完不再发。
- *  3. 提醒是惰性触发的：没有内置定时器；访问消息中心/提醒接口或运维调用 sweep 时才判定到期。
+ *  3. 到点判定可以被动也可以主动：页面访问照样会触发一次扫描，后台节拍（scheduler.js / worker.js）
+ *     每分钟再主动跑一遍，所以没人打开小程序时提醒照样到点。两条路径共用同一份数据与同一套认领，
  *     同一宠物、同一项、同一计划日期、同一节点最多一条（dedupe_key 唯一索引），改期即作废旧任务。
  */
 
@@ -18,6 +19,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const TZ_OFFSET_MS = 8 * 60 * 60 * 1000;
 const REMIND_HOUR = 9; // 【假设】PRD 5.1.4：到期当天节点按 Asia/Shanghai 09:00 发送
 const NODES = [7, 1];
+// 认领后超过这个时间仍是 sending，视为上一次进程异常退出（正常一次发送不超过数秒）
+const STALE_CLAIM_MS = 5 * 60 * 1000;
 
 /* --------------------------- 消息类型登记表 --------------------------- */
 
@@ -372,21 +375,60 @@ function registerNotifications(router, { db, config, nowMs, nowIso, wechatSend }
   }
 
   /**
+   * 认领一行再处理：UPDATE 带 status 条件，只有把 pending 改成 sending 的那一次算赢。
+   * 页面访问、后台节拍、独立进程同时扫描时，同一行只有一个赢家，
+   * 因此不会重复建消息、重复扣配额或重复发送。
+   */
+  function claim(table, id) {
+    const info = db.prepare(
+      `UPDATE ${table} SET status = 'sending', updated_at = ? WHERE id = ? AND status = 'pending'`
+    ).run(nowIso(), id);
+    return Number(info.changes || 0) === 1;
+  }
+
+  /**
+   * 处理上一次异常退出留下的 sending：
+   *  - 提醒任务退回 pending —— 站内消息有 dedupe_key 唯一索引，重试不会多出第二条；
+   *  - 微信投递记 unknown 且不再重试 —— 消息可能已经发出，宁可少发一次也不重复扣配额。
+   */
+  function reapStaleClaims() {
+    const cutoff = new Date(nowMs() - STALE_CLAIM_MS).toISOString();
+    const tasks = db.prepare(
+      "UPDATE reminder_tasks SET status = 'pending', updated_at = ? WHERE status = 'sending' AND updated_at < ?"
+    ).run(nowIso(), cutoff);
+    const boxes = db.prepare(
+      "UPDATE notification_outbox SET status = 'unknown', reason = COALESCE(reason, 'stale_claim'), updated_at = ? WHERE status = 'sending' AND updated_at < ?"
+    ).run(nowIso(), cutoff);
+    return { tasks: Number(tasks.changes || 0), outbox: Number(boxes.changes || 0) };
+  }
+
+  /**
    * 冲刷 outbox：事件已经写进站内消息，这里只决定微信通道发不发。
    * 未授权 / 配额不足 / 未配置模板都记为 skipped，业务与站内消息不受影响。
    */
   async function flushOutbox(limit = 100) {
     const rows = db.prepare(
-      "SELECT * FROM notification_outbox WHERE status = 'pending' ORDER BY created_at ASC LIMIT ?"
+      "SELECT id FROM notification_outbox WHERE status = 'pending' ORDER BY created_at ASC LIMIT ?"
     ).all(limit);
-    const out = { scanned: rows.length, sent: 0, skipped: 0, failed: 0 };
+    const out = { scanned: rows.length, sent: 0, skipped: 0, failed: 0, busy: 0 };
     for (const row of rows) {
-      const r = await tryWechat({
-        userId: row.user_id,
-        templateKey: row.template_key,
-        relatedId: row.related_id,
-        dedupeKey: row.dedupe_key
-      });
+      if (!claim('notification_outbox', row.id)) {
+        out.busy += 1;
+        continue;
+      }
+      const item = db.prepare('SELECT * FROM notification_outbox WHERE id = ?').get(row.id);
+      let r;
+      try {
+        r = await tryWechat({
+          userId: item.user_id,
+          templateKey: item.template_key,
+          relatedId: item.related_id,
+          dedupeKey: item.dedupe_key
+        });
+      } catch (err) {
+        // 发送器异常按失败记账：不重试、不补发，也不把配额留着假装成功
+        r = { sent: false, reason: (err && err.name) || 'exception' };
+      }
       const status = r.sent ? 'sent' : (r.reason === 'not_configured' || r.reason === 'no_grant' || r.reason === 'no_quota' ? 'skipped' : 'failed');
       db.prepare('UPDATE notification_outbox SET status = ?, reason = ?, updated_at = ? WHERE id = ?')
         .run(status, r.reason || null, nowIso(), row.id);
@@ -396,20 +438,25 @@ function registerNotifications(router, { db, config, nowMs, nowIso, wechatSend }
   }
 
   /**
-   * 惰性判定：把已到发送时点的 pending 任务逐条处理。
-   * 站内消息先去重落库，微信由 outbox 冲刷；重复调用不会产生第二条消息或第二次扣配额。
+   * 把已到发送时点的 pending 任务逐条处理。
+   * 站内消息先按 dedupe_key 落库（重复触发不新增），微信由 outbox 冲刷。
+   * 幂等来自两处：任务认领 + 消息去重键，所以页面与后台同时扫描、进程重启后补扫都只发一次。
    */
   async function sweepReminders() {
+    const reaped = reapStaleClaims();
     const now = nowIso();
     const due = db.prepare(
-      "SELECT * FROM reminder_tasks WHERE status = 'pending' AND fire_at <= ? ORDER BY fire_at ASC"
+      "SELECT id FROM reminder_tasks WHERE status = 'pending' AND fire_at <= ? ORDER BY fire_at ASC"
     ).all(now);
 
-    const result = { scanned: due.length, sent: 0, failed: 0, outbox: null };
-    for (const task of due) {
+    const result = { scanned: due.length, sent: 0, failed: 0, cancelled: 0, reaped, outbox: null };
+    for (const row of due) {
+      if (!claim('reminder_tasks', row.id)) continue;
+      const task = db.prepare('SELECT * FROM reminder_tasks WHERE id = ?').get(row.id);
       const meta = KINDS[task.kind];
       if (!meta) {
         db.prepare("UPDATE reminder_tasks SET status = 'cancelled', updated_at = ? WHERE id = ?").run(now, task.id);
+        result.cancelled += 1;
         continue;
       }
       const note = createNotification({
@@ -420,7 +467,8 @@ function registerNotifications(router, { db, config, nowMs, nowIso, wechatSend }
         payload: { petId: task.pet_id, kind: task.kind, dueDate: task.due_date, node: task.node },
         dedupeKey: task.dedupe_key
       });
-      const status = note.created || note.id ? 'sent' : 'failed';
+      // note.id 存在即为已落库（含此前已存在的同键消息），此时任务不应再是 pending
+      const status = note.id ? 'sent' : 'failed';
       db.prepare('UPDATE reminder_tasks SET status = ?, sent_at = ?, updated_at = ? WHERE id = ?')
         .run(status, now, now, task.id);
       if (status === 'sent') result.sent += 1; else result.failed += 1;

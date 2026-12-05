@@ -11,7 +11,7 @@
 | 服务端 | `server/src/notifications.js`（新增）：消息类型登记、事件去重、消息中心读模型、订阅模板授权与配额、提醒排期与惰性发送、投递记账与 outbox |
 | 数据表 | 新增 `notifications`（`dedupe_key` 唯一）、`subscription_grants`、`notification_deliveries`、`notification_outbox`、`reminder_tasks`；`pet_health` 追加 `next_deworm_at` |
 | 事件接入 | `requests.js`（申请、选中、未选中）、`sessions.js`（新消息、地址分享/撤回）、`fulfillment.js`（开始、完成、取消、评价）：写入改为统一入口并带事件去重键 |
-| 排期触发 | `pets.js` 保存健康档案后调用 `planReminders` 重排；`app.js` 的 `sweep` 附带提醒扫描 |
+| 排期触发 | `pets.js` 保存健康档案后调用 `planReminders` 重排；`app.js` 的 `sweep` 附带提醒扫描；R1 增加 `scheduler.js` 与 `worker.js` 主动每拍扫描 |
 | 微信通道 | `app.js` 的 `createWechatSender`：mock 只记账；未配置 `WX_APPID/WX_SECRET` 或模板 ID 时返回 `not_configured`，不消耗授权 |
 | 小程序 | 新增 `pages/messages`（消息中心）；`pages/me` 增加消息入口与未读角标；`pages/pet-edit` 增加健康计划（疫苗/驱虫日期）与「微信提醒」授权入口；`config.js` 增加 `subscribeTmplIds`（默认空） |
 | 预览与证据 | `docs/preview/23-messages-list.html`、`24-pet-health-plan.html` 与对应 375px 截图；`scripts/preview/render.js` 支持自定义组件 `slot`，顶部「全部已读」可被离线取证 |
@@ -78,7 +78,7 @@
 |---|---|---|
 | 真实微信订阅消息触达 | 未联调 | 无小程序资质与模板 ID。`createWechatSender` 真实分支按官方 `subscribe/send` 形态实现但从未跑通；本地一律 `simulated=1`。归 #10 |
 | `wx.requestSubscribeMessage` 真机行为 | 未测 | 客户端仅在测试桩上验证分支；`config.subscribeTmplIds` 为空时只提示站内消息。上线前需按后台模板 ID 填写并与 `WX_TEMPLATE_*` 对齐 |
-| 后台定时发送 | 未实现 | 无内置定时器（仓库无 `setInterval`），提醒靠访问消息中心/提醒接口或运维调用 `sweep` 触发。**不访问就不发送**。是否上定时任务属生产部署决策，需协调人裁定 |
+| 后台定时发送 | 已在 R1 补上 | 原「无内置定时器、不访问就不发送」的结论作废：`server/src/scheduler.js` 提供节拍，`server/worker.js` 可单独部署，API 进程默认也跑同一节拍。真实生产部署形态仍属上线决策，见第九节 |
 | 发送失败重试/补发 | 明确不补发 | 失败只记 `failed`，符合 PRD 第 419 行；无失败告警 |
 | 真机 375px 与弱网 | 未测 | 仅离线渲染；真机字号、下拉刷新手感需 #10 回归 |
 | 消息留存与清除 | 未实现 | 无过期清理，`notifications` 会持续增长；上线前需按留存策略加归档 |
@@ -88,3 +88,47 @@
 - 无技术阻塞，无外部依赖未满足。
 - 待协调人裁定：是否上后台定时任务；是否需要会话列表（T12-2）；新消息 5 分钟合并是否纳入本期。
 - 未合并、未发布、未部署；PR 待独立验收。
+
+## 九、R1 · 主动提醒（后台调度）
+
+**原因**：首轮把提醒做成「访问才判定」，没人打开小程序就收不到。R1 补一个可独立启动的固定节拍，复用同一份 `sweep`，到点即发。
+
+| 层 | 变更 |
+|---|---|
+| 新增 | `server/src/scheduler.js`：节拍、单飞、启动/停止/状态、脱敏日志；`server/worker.js`：不监听端口的独立调度进程，支持 `--once` |
+| 改造 | `app.js` 拆出 `sweepReport()`（`sweep()` 仍返回内容重试条数，兼容既有断言）；`index.js` 用调度器替代裸 `setInterval`，默认 60 秒；`notifications.js` 增加行级认领与残留认领回收；`config.js` 增加 `SWEEP_INTERVAL_MS`（默认 60000，低于 1000 按 1000） |
+| 幂等 | 扫描前先 `UPDATE ... WHERE status='pending'` 认领，改成功的一方才处理；页面访问、后台节拍、独立进程、重启补扫共用这一处 |
+| 文档 | `docs/运维-提醒调度.md`：启动配置、停止/重启、日志字段与排查 |
+
+| ID | 验收点 | 结果 | 证据（`server/test/acceptance/dev07-r1.test.js`） |
+|---|---|---|---|
+| D07-R1-01 | 无页面访问、无手动 `sweep`，到点后一拍内生成站内提醒 | 通过 | 08:59:40 起跑节拍 100ms 无消息；时钟推进到 09:00:02 后不打开任何页面，一拍内 `notifications` 出现 1 条 `reminder_vaccine`，`dueDate=2026-12-12`；发送器 0 次 |
+| D07-R1-02 | 未授权：站内照常可查，发送器 0 次 | 通过 | 节拍生成 1 条提醒；`GET /api/notifications?category=reminder` 返回 1 条并带 `/pages/pet-edit/index?id=`；`sent` 投递 0，配额 0 |
+| D07-R1-03 | 授权时一拍只发一次、只扣一次配额 | 通过 | `sent` 投递 1 条、发送器 1 次、配额 1→0；继续跑 5 分钟后仍是 1 条消息、1 次发送、配额 0 |
+| D07-R1-04 | 改期/清空后旧节点不补发 | 通过 | 09:00 前把 12-12 改成 12-20，旧节点 0 条消息；12-19 清空日期后再到点仍 0 条；4 条任务全部 `cancelled` |
+| D07-R1-05 | 页面访问与后台节拍同时扫描 | 通过 | 消息中心与提醒接口并发请求 + 15ms 节拍：1 条消息、1 次发送、配额 0、发送并发峰值 1 |
+| D07-R1-06 | 两个进程同时扫描 + 停掉重启 | 通过 | 同一 `DATA_DIR` 起两个实例各自跑节拍：1 条消息、1 次发送、配额只扣 1；全部停掉后重新拉起补扫，仍为 1 条、1 次、0 |
+| D07-R1-07 | 单飞与停止 | 通过 | 10ms 节拍 / 45ms 扫描：并发峰值 1，重叠拍被跳过（`skipped≥1`）；`stop()` 后不再开新拍且等在途结束 |
+| D07-R1-08 | 节拍配置 | 通过 | 默认 60000；`SWEEP_INTERVAL_MS=90000` 生效；`500` 按 1000；非法值退回 60000 |
+| D07-R1-09 | 独立进程可单独启动 | 通过 | `node server/worker.js --once` 退出码 0，日志 `[worker] tick ... reminders=1/1`；再跑一次 `reminders=0/0`，库内仍 1 条消息、`sent` 投递 0 |
+
+**脱敏日志样例**（虚构数据，`--once` 实跑）：
+
+```
+[worker] tick at=2026-12-05T05:56:02.427Z n=1 moderation=0 orders=0 reminders=1/1 outbox=1/0/1/0 ms=16
+[worker] stop ticks=1 errors=0
+[worker] tick at=2026-12-05T05:56:02.522Z n=1 moderation=0 orders=0 reminders=0/0 outbox=0/0/0/0 ms=3
+```
+
+API 进程启动日志：`[scheduler] start intervalMs=60000` → `[scheduler] tick ... n=1`，`/health` 正常返回。
+
+| 命令 | 结果 |
+|---|---|
+| `node --test server/test/acceptance/dev07-r1.test.js` | 9 / 9 |
+| `npm test` | 225 / 225，0 失败、0 跳过 |
+| `npm run check` | 通过（页面 19 · 文件 76 · 事件绑定 137 · 样式 2454 行） |
+| `DATA_DIR=<tmp> AUTH_MODE=mock ALLOW_MOCK_AUTH=1 node server/worker.js --once` | 退出码 0；连续两次仅 1 条消息 |
+
+**未测**：真实微信触达（仍归 #10）；Windows 下 `SIGTERM` 无法测优雅退出，`stop()` 行为由 D07-R1-07 覆盖；多机部署（跨机器共享 SQLite 不成立，需换数据库，不在本轮范围）。
+
+**界面无变更**：未改小程序页面，375px 证据沿用第五节，不重复拍摄。

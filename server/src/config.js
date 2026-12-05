@@ -21,6 +21,8 @@ const DEFAULTS = {
   sessionTtlDays: 30,
   maxAvatarBytes: 2 * 1024 * 1024,
   requestTimeoutMs: 8000,
+  // 后台扫描节拍：提醒到点、订单时限、内容重试共用。默认 1 分钟。
+  sweepIntervalMs: 60 * 1000,
   // 运营敏感字段访问：需数据分类签核后才可开启（产品决定 Q7）
   opsSensitiveAccess: false
 };
@@ -38,6 +40,11 @@ function loadConfig(env = process.env, overrides = {}) {
   if (env.WX_TEMPLATE_HEALTH) cfg.wxTemplateHealth = String(env.WX_TEMPLATE_HEALTH).trim();
   if (env.WX_TEMPLATE_ORDER) cfg.wxTemplateOrder = String(env.WX_TEMPLATE_ORDER).trim();
   if (env.WX_TEMPLATE_REVIEW) cfg.wxTemplateReview = String(env.WX_TEMPLATE_REVIEW).trim();
+  // 运维配置下限 1 秒：低于此值视为写法错误，避免把库扫成空转
+  if (env.SWEEP_INTERVAL_MS) {
+    const raw = Number(env.SWEEP_INTERVAL_MS);
+    if (Number.isFinite(raw) && raw > 0) cfg.sweepIntervalMs = Math.max(1000, Math.floor(raw));
+  }
   cfg.allowMockAuth = env.ALLOW_MOCK_AUTH === '1' || String(env.ALLOW_MOCK_AUTH).toLowerCase() === 'true';
   cfg.opsSensitiveAccess = env.OPS_SENSITIVE_ACCESS === '1' || String(env.OPS_SENSITIVE_ACCESS).toLowerCase() === 'true';
 
