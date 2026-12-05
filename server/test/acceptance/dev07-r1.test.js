@@ -7,7 +7,7 @@
  *  - 无页面访问、无测试代码手动调用 sweep，到了上海 09:00，一个节拍内生成站内提醒；
  *  - 未授权时发送器调用 0 次，站内消息照常可查；
  *  - 授权时一拍只花一次配额、只发一次，后续节拍不再发；
- *  - 改期/清空后旧节点不再发；
+ *  - 改期/清空后旧节点不再发（R2 拆成三例：首节点前改期并清空、7 天节点已发后清空、清空后改回同一日期）；
  *  - 页面访问与后台节拍同时扫描、两个进程同时扫描、停掉重启后再扫，都不重复通知、不重复扣配额、不重复发送；
  *  - 上一拍未结束时跳过本拍；stop() 等到在途的一拍结束。
  */
@@ -25,7 +25,8 @@ const { loadConfig } = require('../../src/config');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const T0 = Date.parse('2026-12-05T08:59:40+08:00');
-const FIRE = Date.parse('2026-12-05T09:00:02+08:00');
+const FIRE0 = Date.parse('2026-12-05T09:00:00+08:00'); // 7 天节点的 fire_at
+const FIRE = FIRE0 + 2000;                            // 到点后再过两秒，留出时钟推进的现实间隔
 
 function captureLogger() {
   const lines = [];
@@ -61,6 +62,32 @@ function reminderNotes(ctx, petId) {
   return ctx.db.prepare(
     "SELECT * FROM notifications WHERE related_id = ? AND type LIKE 'reminder_%'"
   ).all(petId);
+}
+
+/** 提醒任务按计划日期 + 节点核对，不依赖插入顺序或总数 */
+function tasksOf(ctx, petId) {
+  return ctx.db.prepare(
+    'SELECT * FROM reminder_tasks WHERE pet_id = ? ORDER BY due_date ASC, node DESC'
+  ).all(petId);
+}
+
+function taskOf(ctx, petId, dueDate, node) {
+  return tasksOf(ctx, petId).find((t) => t.due_date === dueDate && t.node === node) || null;
+}
+
+/**
+ * 等后台真的用新时钟跑过一拍，再对结果下断言。
+ *
+ * 只认「至少完成两拍，且最后一拍的时钟等于目标时刻」：改时钟的那一刻可能有一拍照旧按旧时钟判定，
+ * 必须等它结束之后的那一拍，才不会把某次 sleep 的先后当成业务顺序。
+ */
+async function tickBarrier(scheduler, iso, rounds = 2) {
+  const base = scheduler.status().ticks;
+  const ok = await waitFor(
+    () => scheduler.status().ticks >= base + rounds && scheduler.status().lastTickAt === iso,
+    { timeout: 5000 }
+  );
+  assert.ok(ok, `后台应完成至少 ${rounds} 拍，且最后一拍时钟为 ${iso}`);
 }
 
 function outboxOf(ctx, userId) {
@@ -204,7 +231,87 @@ test('D07-R1-03 授权时：一拍只发一次、只扣一次配额，后续节�
   }
 });
 
-test('D07-R1-04 改期与清空：后台节拍不会补发旧节点', async () => {
+test('D07-R1-04A 首个节点前改期再清空：旧节点零提醒，全部任务作废', async () => {
+  const clock = { ms: T0 };
+  const spy = spySender();
+  const ctx = await startServer({ now: () => clock.ms, wechatSend: spy.send });
+  const scheduler = createScheduler({ sweep: () => ctx.app.sweepReport(), intervalMs: 20, logger: captureLogger(), now: () => new Date(clock.ms) });
+
+  try {
+    const owner = await loginAs(ctx, 'xiaoman');
+    const pet = await newPet(ctx, owner.token);
+    await setHealth(ctx, owner.token, pet.id, { nextVaccineAt: '2026-12-12' });
+    assert.equal(taskOf(ctx, pet.id, '2026-12-12', 7).status, 'pending');
+    assert.equal(taskOf(ctx, pet.id, '2026-12-12', 1).status, 'pending');
+
+    scheduler.start();
+
+    // 仍在 09:00 之前：改成 12-20，12-12 的两个节点作废，12-20 按 7/1 天重新排期
+    clock.ms = T0 + 5 * 1000;
+    await setHealth(ctx, owner.token, pet.id, { nextVaccineAt: '2026-12-20' });
+    assert.equal(taskOf(ctx, pet.id, '2026-12-12', 7).status, 'cancelled');
+    assert.equal(taskOf(ctx, pet.id, '2026-12-12', 1).status, 'cancelled');
+    assert.equal(taskOf(ctx, pet.id, '2026-12-20', 7).status, 'pending');
+    assert.equal(taskOf(ctx, pet.id, '2026-12-20', 1).status, 'pending');
+
+    // 仍在 09:00 之前：清空日期，12-20 的两个节点也作废，且不新建任何任务
+    clock.ms = T0 + 10 * 1000;
+    const beforeClear = tasksOf(ctx, pet.id).length;
+    await setHealth(ctx, owner.token, pet.id, { nextVaccineAt: null });
+    assert.equal(tasksOf(ctx, pet.id).length, beforeClear, '清空不得新建任务');
+    assert.equal(taskOf(ctx, pet.id, '2026-12-20', 7).status, 'cancelled');
+    assert.equal(taskOf(ctx, pet.id, '2026-12-20', 1).status, 'cancelled');
+
+    // 越过原定发送时点，只靠后台节拍确认零提醒（不打开页面、不手动调用 sweep）
+    clock.ms = FIRE;
+    await tickBarrier(scheduler, new Date(FIRE).toISOString());
+    assert.equal(reminderNotes(ctx, pet.id).length, 0, '改期与清空后原节点不得补发');
+    assert.equal(spy.calls.length, 0);
+  } finally {
+    await scheduler.stop();
+    await ctx.stop();
+  }
+});
+
+test('D07-R1-04B 7 天节点已生成后清空：历史保留，1 天节点不新增', async () => {
+  const clock = { ms: T0 };
+  const spy = spySender();
+  const ctx = await startServer({ now: () => clock.ms, wechatSend: spy.send });
+  const scheduler = createScheduler({ sweep: () => ctx.app.sweepReport(), intervalMs: 20, logger: captureLogger(), now: () => new Date(clock.ms) });
+
+  try {
+    const owner = await loginAs(ctx, 'xiaoman');
+    const pet = await newPet(ctx, owner.token);
+    await setHealth(ctx, owner.token, pet.id, { nextVaccineAt: '2026-12-12' });
+
+    clock.ms = FIRE;
+    scheduler.start();
+    assert.ok(await waitFor(() => reminderNotes(ctx, pet.id).length === 1), '7 天节点应先生成一条');
+    const first = reminderNotes(ctx, pet.id)[0];
+    assert.equal(JSON.parse(first.payload).dueDate, '2026-12-12');
+    assert.equal(JSON.parse(first.payload).node, 7);
+    assert.equal(taskOf(ctx, pet.id, '2026-12-12', 7).status, 'sent');
+
+    // 已发出后清空：只作废未发的 1 天节点，已发任务与消息都不动
+    await setHealth(ctx, owner.token, pet.id, { nextVaccineAt: null });
+    assert.equal(taskOf(ctx, pet.id, '2026-12-12', 7).status, 'sent', '已发任务不得被改写');
+    assert.equal(taskOf(ctx, pet.id, '2026-12-12', 1).status, 'cancelled');
+
+    // 越过 1 天节点：不得新增第二条，保留的仍是原来那条
+    const ONE_DAY = Date.parse('2026-12-11T09:00:05+08:00');
+    clock.ms = ONE_DAY;
+    await tickBarrier(scheduler, new Date(ONE_DAY).toISOString());
+    const notes = reminderNotes(ctx, pet.id);
+    assert.equal(notes.length, 1, '清空后不得再新增提醒');
+    assert.equal(notes[0].id, first.id, '保留的应是已发出的那条');
+    assert.equal(spy.calls.length, 0);
+  } finally {
+    await scheduler.stop();
+    await ctx.stop();
+  }
+});
+
+test('D07-R1-04C 清空后再填回同一日期：重新排期，不因作废行丢提醒', async () => {
   const clock = { ms: T0 };
   const spy = spySender();
   const ctx = await startServer({ now: () => clock.ms, wechatSend: spy.send });
@@ -216,22 +323,30 @@ test('D07-R1-04 改期与清空：后台节拍不会补发旧节点', async () =
     await setHealth(ctx, owner.token, pet.id, { nextVaccineAt: '2026-12-12' });
     scheduler.start();
 
-    // 到点前改成 12-20：12-05 09:00 这个节点作废
-    clock.ms = T0 + 10 * 1000;
-    await setHealth(ctx, owner.token, pet.id, { nextVaccineAt: '2026-12-20' });
-    clock.ms = FIRE;
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    assert.equal(reminderNotes(ctx, pet.id).length, 0, '旧日期节点不得触发');
-
-    // 清空日期：新日期的待发节点全部作废
-    clock.ms = Date.parse('2026-12-19T08:00:00+08:00');
+    clock.ms = T0 + 5 * 1000;
     await setHealth(ctx, owner.token, pet.id, { nextVaccineAt: null });
-    clock.ms = Date.parse('2026-12-19T09:00:05+08:00');
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    assert.equal(reminderNotes(ctx, pet.id).length, 0, '清空日期后不得再提醒');
+    assert.equal(taskOf(ctx, pet.id, '2026-12-12', 7).status, 'cancelled');
 
-    const cancelled = ctx.db.prepare("SELECT COUNT(*) AS c FROM reminder_tasks WHERE pet_id = ? AND status = 'cancelled'").get(pet.id).c;
-    assert.equal(cancelled, 4, '12-12 与 12-20 各两个节点都应作废');
+    // 同一日期再填回来：复用原任务行重新排期（唯一键不允许重复插入）
+    clock.ms = T0 + 10 * 1000;
+    await setHealth(ctx, owner.token, pet.id, { nextVaccineAt: '2026-12-12' });
+    const again = taskOf(ctx, pet.id, '2026-12-12', 7);
+    assert.equal(again.status, 'pending', '改回同一日期应重新排期');
+    assert.equal(again.fire_at, new Date(FIRE0).toISOString());
+
+    clock.ms = FIRE;
+    await tickBarrier(scheduler, new Date(FIRE).toISOString());
+    const notes = reminderNotes(ctx, pet.id);
+    assert.equal(notes.length, 1, '重新排期后到点应正好发一条');
+    assert.equal(JSON.parse(notes[0].payload).node, 7);
+
+    // 已发节点再改回同一日期：不得重发，已发记录不得被改写
+    clock.ms = FIRE + 60 * 1000;
+    await setHealth(ctx, owner.token, pet.id, { nextVaccineAt: null });
+    await setHealth(ctx, owner.token, pet.id, { nextVaccineAt: '2026-12-12' });
+    assert.equal(taskOf(ctx, pet.id, '2026-12-12', 7).status, 'sent');
+    await tickBarrier(scheduler, new Date(FIRE + 60 * 1000).toISOString());
+    assert.equal(reminderNotes(ctx, pet.id).length, 1, '已发节点不得因改回日期重发');
     assert.equal(spy.calls.length, 0);
   } finally {
     await scheduler.stop();

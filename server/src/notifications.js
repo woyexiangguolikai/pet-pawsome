@@ -339,11 +339,25 @@ function registerNotifications(router, { db, config, nowMs, nowIso, wechatSend }
 
       for (const node of NODES) {
         const key = reminderKey(pet.id, kind, due, node);
-        const exists = db.prepare('SELECT id FROM reminder_tasks WHERE dedupe_key = ?').get(key);
-        if (exists) continue;
-        // 建任务时就已过发送时点的节点记为 missed：不补发，档案页仍展示计划日期
         const fireAt = fireAtOf(due, node);
-        const status = fireAt <= nowIso() ? 'missed' : 'pending';
+        // 仍在发送时点之前才算「可发」，过点的不补发（PRD 9）
+        const inTime = fireAt > nowIso();
+        const row = db.prepare('SELECT * FROM reminder_tasks WHERE dedupe_key = ?').get(key);
+
+        // 待发、发送中、已发：保持原状，不改写已发出的记录
+        if (row && (row.status === 'pending' || row.status === 'sending' || row.status === 'sent')) continue;
+
+        if (row) {
+          // 作废/错过之后又把日期改回同一天：复用原行重新排期。
+          // 不重建是因为 dedupe_key 唯一索引会挡住插入，否则这条计划将永久不再提醒。
+          db.prepare(
+            'UPDATE reminder_tasks SET status = ?, fire_at = ?, sent_at = NULL, updated_at = ? WHERE id = ?'
+          ).run(inTime ? 'pending' : 'missed', fireAt, nowIso(), row.id);
+          if (inTime) created.push(key);
+          continue;
+        }
+
+        // 建任务时就已过发送时点的节点记为 missed：不补发，档案页仍展示计划日期
         db.prepare(
           `INSERT INTO reminder_tasks (id, user_id, pet_id, kind, due_date, node, fire_at, status, sent_at, dedupe_key, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`
@@ -355,7 +369,7 @@ function registerNotifications(router, { db, config, nowMs, nowIso, wechatSend }
           due,
           node,
           fireAt,
-          status,
+          inTime ? 'pending' : 'missed',
           key,
           nowIso(),
           nowIso()
