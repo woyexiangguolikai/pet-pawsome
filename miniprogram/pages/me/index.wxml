@@ -43,6 +43,13 @@
     </view>
 
     <view class="rows">
+      <view class="row" bindtap="goMessages" hover-class="row-on">
+        <view class="row-main">
+          <view class="row-title">消息</view>
+        </view>
+        <view wx:if="{{msgUnread > 0}}" class="row-badge">{{msgUnread > 99 ? '99+' : msgUnread}}</view>
+        <view class="row-arrow"></view>
+      </view>
       <view class="row" bindtap="goPets" hover-class="row-on">
         <view class="row-main">
           <view class="row-title">宠物档案</view>

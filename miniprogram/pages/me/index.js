@@ -12,6 +12,7 @@ Page({
     avatarFull: '',
     joinedText: '—',
     idText: '—',
+    msgUnread: 0,
     version: ''
   },
 
@@ -22,7 +23,10 @@ Page({
     }
     this.setData({ top: app.globalData.statusBarHeight, version: require('../../config').version });
 
-    app.ready().then(() => this.refresh(app.globalData.user));
+    app.ready().then(() => {
+      this.refresh(app.globalData.user);
+      this.loadUnread();
+    });
   },
 
   refresh(user) {
@@ -53,6 +57,28 @@ Page({
       .catch((err) => {
         if (err && err.cancelled) wx.showToast({ title: '已取消', icon: 'none' });
       });
+  },
+
+  /**
+   * 未读数只取 count（limit=1 的列表），用于入口角标；
+   * 拉取失败静默忽略，角标缺失不影响其它入口。
+   */
+  loadUnread() {
+    if (!getApp().globalData.user) {
+      this.setData({ msgUnread: 0 });
+      return;
+    }
+    api.get('/api/notifications?limit=1')
+      .then((res) => this.setData({ msgUnread: res.unread || 0 }))
+      .catch(() => {});
+  },
+
+  goMessages() {
+    if (!getApp().globalData.user) {
+      this.onLogin();
+      return;
+    }
+    wx.navigateTo({ url: '/pages/messages/index' });
   },
 
   goEdit() {

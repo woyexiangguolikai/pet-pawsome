@@ -1,9 +1,10 @@
 'use strict';
 
 const { createApp } = require('./src/app');
+const { createScheduler } = require('./src/scheduler');
 
 const app = createApp();
-const { port, host, authMode } = app.config;
+const { port, host, authMode, sweepIntervalMs } = app.config;
 
 const server = app.server.listen(port, host, () => {
   const base = `http://${host}:${server.address().port}`;
@@ -14,19 +15,23 @@ const server = app.server.listen(port, host, () => {
   }
 });
 
-// 内容检测重试调度：第 1/5/30 分钟由 jobs.next_at 决定是否到期，这里只负责唤醒
-const sweeper = setInterval(() => {
-  app.sweep().catch((err) => console.error('[api] sweep failed:', err && err.message));
-}, 30000);
-if (sweeper.unref) sweeper.unref();
+// 主动扫描：提醒到点、订单时限与内容重试，默认每分钟一拍（SWEEP_INTERVAL_MS 可调）。
+// 也可以不在这里跑，改用 node server/worker.js 单独部署——两条路径共用同一份认领逻辑。
+const scheduler = createScheduler({
+  sweep: () => app.sweepReport(),
+  intervalMs: sweepIntervalMs,
+  label: 'scheduler'
+});
+scheduler.start();
 
-function shutdown(signal) {
+async function shutdown(signal) {
   console.log(`[api] ${signal} 收到，正在关闭`);
+  await scheduler.stop();
   server.close(() => {
     app.close();
     process.exit(0);
   });
 }
 
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => { void shutdown('SIGINT'); });
+process.on('SIGTERM', () => { void shutdown('SIGTERM'); });

@@ -123,7 +123,7 @@ function round1(n) {
   return Math.round(n * 10) / 10;
 }
 
-function registerFulfillment(router, { db, tx, nowMs, nowIso }) {
+function registerFulfillment(router, { db, tx, nowMs, nowIso, notifications }) {
   db.exec(SCHEMA);
 
   function hasTable(name) {
@@ -200,19 +200,20 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso }) {
     return raw ? `${suffix}:${raw.slice(0, 64)}` : null;
   }
 
-  function notify(recipientId, type, orderId, payload) {
-    if (!hasTable('notifications') || !recipientId) return;
-    db.prepare(
-      `INSERT INTO notifications (id, recipient_id, type, related_type, related_id, payload, created_at)
-       VALUES (?, ?, ?, 'order', ?, ?, ?)`
-    ).run(
-      `nt_${crypto.randomBytes(6).toString('hex')}`,
+  /**
+   * 站内消息写入。dedupeKey 保证「同一次状态变化」重复处理时不产生第二条通知
+   * （时限任务在访问时惰性执行，同一秒内多次访问也不能重复打扰）。
+   */
+  function notify(recipientId, type, orderId, payload, dedupeKey) {
+    if (!notifications) return;
+    notifications.createNotification({
       recipientId,
       type,
-      orderId,
-      JSON.stringify(payload || {}),
-      nowIso()
-    );
+      relatedType: 'order',
+      relatedId: orderId,
+      payload,
+      dedupeKey
+    });
   }
 
   function priceLabel(cents) {
@@ -269,11 +270,11 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso }) {
       syncOrderMirror(db, fresh, at);
       ensureFlow(row.id);
       db.prepare('UPDATE order_flows SET expire_at = ?, updated_at = ? WHERE order_id = ?').run(at, at, row.id);
-      notify(row.owner_id, 'order_expired', row.id, { orderId: row.id });
+      notify(row.owner_id, 'order_expired', row.id, { orderId: row.id, requestId: row.id }, `order:${row.id}:expired`);
       const apps = db.prepare(
         "SELECT DISTINCT applicant_id FROM request_apps WHERE request_id = ? AND status IN ('pending','selected','not_selected')"
       ).all(row.id);
-      for (const app of apps) notify(app.applicant_id, 'order_expired', row.id, { orderId: row.id });
+      for (const app of apps) notify(app.applicant_id, 'order_expired', row.id, { orderId: row.id, requestId: row.id }, `order:${row.id}:expired:${app.applicant_id}`);
       recordEvent(row.id, 'expired', null, null, { reason: 'start_at_passed' });
     }
 
@@ -299,8 +300,8 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso }) {
         `UPDATE order_flows SET completion_confirmed_by = NULL, completion_confirmed_at = ?, updated_at = ? WHERE order_id = ?`
       ).run(at, at, row.id);
       recordEvent(row.id, 'completed_auto', null, null, { hours: 24 });
-      notify(fresh.owner_id, 'order_completed', row.id, { orderId: row.id, auto: true });
-      if (fresh.selected_provider_id) notify(fresh.selected_provider_id, 'order_completed', row.id, { orderId: row.id, auto: true });
+      notify(fresh.owner_id, 'order_completed', row.id, { orderId: row.id, auto: true }, `order:${row.id}:completed:${fresh.owner_id}`);
+      if (fresh.selected_provider_id) notify(fresh.selected_provider_id, 'order_completed', row.id, { orderId: row.id, auto: true }, `order:${row.id}:completed:${fresh.selected_provider_id}`);
     }
 
     return { expired, completed };
@@ -494,7 +495,7 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso }) {
       syncOrderMirror(db, loadOrder(current.id), at);
       recordEvent(current.id, 'started', user.id, idemKey, {});
       const other = current.owner_id === user.id ? current.selected_provider_id : current.owner_id;
-      notify(other, 'order_started', current.id, { orderId: current.id });
+      notify(other, 'order_started', current.id, { orderId: current.id }, `order:${current.id}:started:${other}`);
     });
 
     sendJson(ctx.res, 200, { order: orderView(loadOrder(row.id), user.id), replayed: false });
@@ -531,7 +532,7 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso }) {
       ).run(user.id, at, at, current.id);
       recordEvent(current.id, 'completion_requested', user.id, idemKey, {});
       const other = current.owner_id === user.id ? current.selected_provider_id : current.owner_id;
-      notify(other, 'completion_requested', current.id, { orderId: current.id });
+      notify(other, 'completion_requested', current.id, { orderId: current.id }, `order:${current.id}:completion_requested:${other}`);
     });
 
     sendJson(ctx.res, 200, { order: orderView(loadOrder(row.id), user.id) });
@@ -560,8 +561,8 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso }) {
         `UPDATE order_flows SET completion_confirmed_by = ?, completion_confirmed_at = ?, updated_at = ? WHERE order_id = ?`
       ).run(user.id, nowIso(), nowIso(), current.id);
       recordEvent(current.id, 'completed', user.id, idemKey, { requesterId: flow.completion_requester_id });
-      notify(fresh.owner_id, 'order_completed', current.id, { orderId: current.id });
-      if (fresh.selected_provider_id) notify(fresh.selected_provider_id, 'order_completed', current.id, { orderId: current.id });
+      notify(fresh.owner_id, 'order_completed', current.id, { orderId: current.id }, `order:${current.id}:completed:${fresh.owner_id}`);
+      if (fresh.selected_provider_id) notify(fresh.selected_provider_id, 'order_completed', current.id, { orderId: current.id }, `order:${current.id}:completed:${fresh.selected_provider_id}`);
       return fresh;
     });
 
@@ -603,7 +604,7 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso }) {
       ).run(reason, at, at, current.id);
       recordEvent(current.id, 'completion_objected', user.id, null, { reason });
       const other = current.owner_id === user.id ? current.selected_provider_id : current.owner_id;
-      notify(other, 'completion_objected', current.id, { orderId: current.id });
+      notify(other, 'completion_objected', current.id, { orderId: current.id }, `order:${current.id}:completion_objected:${other}`);
     });
 
     sendJson(ctx.res, 200, { order: orderView(loadOrder(row.id), user.id) });
@@ -666,8 +667,8 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso }) {
         `UPDATE order_flows SET cancel_agreed_by = ?, cancel_agreed_at = ?, updated_at = ? WHERE order_id = ?`
       ).run(user.id, nowIso(), nowIso(), current.id);
       recordEvent(current.id, 'cancelled', user.id, idemKey, { requesterId: flow.cancel_requester_id });
-      notify(fresh.owner_id, 'order_cancelled', current.id, { orderId: current.id });
-      if (fresh.selected_provider_id) notify(fresh.selected_provider_id, 'order_cancelled', current.id, { orderId: current.id });
+      notify(fresh.owner_id, 'order_cancelled', current.id, { orderId: current.id }, `order:${current.id}:cancelled:${fresh.owner_id}`);
+      if (fresh.selected_provider_id) notify(fresh.selected_provider_id, 'order_cancelled', current.id, { orderId: current.id }, `order:${current.id}:cancelled:${fresh.selected_provider_id}`);
       return fresh;
     });
 
@@ -795,7 +796,7 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso }) {
         parsed.value.text, JSON.stringify(parsed.value.tags), nowIso()
       );
       recordEvent(row.id, 'review_submitted', user.id, null, { reviewId: id, outcome });
-      notify(revieweeId, 'review_received', row.id, { orderId: row.id, reviewId: id });
+      notify(revieweeId, 'review_received', row.id, { orderId: row.id, reviewId: id }, `review:${id}:received`);
     });
 
     sendJson(ctx.res, 201, { review: reviewView(db.prepare('SELECT * FROM order_reviews WHERE id = ?').get(id), user.id), reviewState: reviewState(row, user.id) });

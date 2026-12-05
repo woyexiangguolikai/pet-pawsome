@@ -57,6 +57,36 @@
       <view class="field-label"><text>社区展示</text></view>
       <switch checked="{{visibility === 'community'}}" color="#C2410C" bindchange="onVisibility" />
     </view>
+
+    <!-- 健康计划：只在编辑已有档案时出现，改日期即重排提醒 -->
+    <block wx:if="{{id}}">
+      <view class="sec"><view class="sec-title">健康计划</view></view>
+
+      <view class="field">
+        <view class="field-label">
+          <text>疫苗下次</text>
+          <text wx:if="{{vaccineDate}}" class="pe-clear" data-kind="vaccine" bindtap="onClearDate">清除</text>
+        </view>
+        <picker mode="date" value="{{vaccineDate || today}}" start="{{today}}" bindchange="onVaccineDate">
+          <view class="field-input pe-pick {{vaccineDate ? '' : 'pe-unset'}}">{{vaccineDate || '未设置'}}</view>
+        </picker>
+      </view>
+
+      <view class="field">
+        <view class="field-label">
+          <text>驱虫下次</text>
+          <text wx:if="{{dewormDate}}" class="pe-clear" data-kind="deworm" bindtap="onClearDate">清除</text>
+        </view>
+        <picker mode="date" value="{{dewormDate || today}}" start="{{today}}" bindchange="onDewormDate">
+          <view class="field-input pe-pick {{dewormDate ? '' : 'pe-unset'}}">{{dewormDate || '未设置'}}</view>
+        </picker>
+      </view>
+
+      <view class="field pe-row">
+        <view class="field-label"><text>微信提醒</text></view>
+        <text class="pe-sub" bindtap="onSubscribe">{{subscribeText}}</text>
+      </view>
+    </block>
   </block>
 
   <view class="pe-holder"></view>

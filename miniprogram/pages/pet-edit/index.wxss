@@ -7,6 +7,21 @@
   line-height: 1.5;
 }
 
+.pe-unset {
+  color: var(--faint);
+}
+
+.pe-sub {
+  font-size: 26rpx;
+  color: var(--coral);
+  padding: 4rpx 0;
+}
+
+.pe-clear {
+  font-size: 24rpx;
+  color: var(--dim);
+}
+
 .pe-row {
   display: flex;
   align-items: center;

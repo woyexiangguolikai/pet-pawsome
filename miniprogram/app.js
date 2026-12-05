@@ -6,7 +6,9 @@ App({
     statusBarHeight: 20,
     safeBottom: 0,
     user: null,
-    booted: false
+    booted: false,
+    // 订阅消息模板 ID：缺省为空，表示当前环境只发站内消息
+    subscribeTmplIds: (require('./config').subscribeTmplIds || [])
   },
 
   onLaunch() {

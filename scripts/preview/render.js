@@ -121,6 +121,12 @@ const TAG_MAP = {
 
 const COMPONENTS = ['nav-bar'];
 
+/**
+ * 自定义组件的 slot 上下文栈。组件模板里的 <slot> 渲染的是调用方（页面）
+ * 传入的子节点，作用域属于页面，所以这里成对 push / pop 各层的子节点与作用域。
+ */
+const SLOT_STACK = [];
+
 function renderNodes(nodes, scope) {
   let html = '';
   let chain = null;
@@ -168,7 +174,10 @@ function renderNode(node, scope) {
   const attrs = node.attrs;
 
   if (tag === 'block') return renderNodes(node.children, scope);
-  if (tag === 'slot') return '';
+  if (tag === 'slot') {
+    const ctx = SLOT_STACK[SLOT_STACK.length - 1];
+    return ctx ? renderNodes(ctx.nodes, ctx.scope) : '';
+  }
 
   if (COMPONENTS.includes(tag)) {
     const compDir = path.join(MP, 'components', tag);
@@ -178,7 +187,12 @@ function renderNode(node, scope) {
       if (k.startsWith('wx:') || k.startsWith('bind') || k.startsWith('catch')) continue;
       props[camel(k)] = valueOf(v, scope);
     }
-    return renderNodes(tree.children, props);
+    SLOT_STACK.push({ nodes: node.children || [], scope });
+    try {
+      return renderNodes(tree.children, props);
+    } finally {
+      SLOT_STACK.pop();
+    }
   }
 
   const htmlTag = TAG_MAP[tag] === undefined ? 'div' : TAG_MAP[tag];

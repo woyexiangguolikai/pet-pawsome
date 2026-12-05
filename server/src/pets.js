@@ -233,9 +233,15 @@ function envFlag(v) {
 /* ------------------------------ 路由注册 ------------------------------ */
 
 function registerPets(router, deps) {
-  const { db, tx, config, nowMs, nowIso } = deps;
+  const { db, tx, config, nowMs, nowIso, onHealthSaved } = deps;
 
   db.exec(SCHEMA);
+
+  // DEV07：驱虫计划日期与疫苗同为提醒对象；老库用 ADD COLUMN 补齐
+  {
+    const cols = db.prepare('PRAGMA table_info(pet_health)').all().map((c) => c.name);
+    if (!cols.includes('next_deworm_at')) db.exec('ALTER TABLE pet_health ADD COLUMN next_deworm_at TEXT');
+  }
 
   const opsOpen = envFlag(config.opsSensitiveAccess);
 
@@ -295,6 +301,7 @@ function registerPets(router, deps) {
     return {
       lastVaccineAt: row.last_vaccine_at,
       nextVaccineAt: row.next_vaccine_at,
+      nextDewormAt: row.next_deworm_at,
       allergyHistory: row.allergy_history,
       medicalHistory: row.medical_history,
       medsNote: row.meds_note,
@@ -578,7 +585,8 @@ function registerPets(router, deps) {
 
     const next = {
       last_vaccine_at: 'lastVaccineAt' in body ? dateField('lastVaccineAt', body.lastVaccineAt, '上次免疫日期') : health.last_vaccine_at,
-      next_vaccine_at: 'nextVaccineAt' in body ? dateField('nextVaccineAt', body.nextVaccineAt, '下次计划日期') : health.next_vaccine_at
+      next_vaccine_at: 'nextVaccineAt' in body ? dateField('nextVaccineAt', body.nextVaccineAt, '下次计划日期') : health.next_vaccine_at,
+      next_deworm_at: 'nextDewormAt' in body ? dateField('nextDewormAt', body.nextDewormAt, '驱虫计划日期') : health.next_deworm_at
     };
 
     if (next.next_vaccine_at) {
@@ -588,6 +596,11 @@ function registerPets(router, deps) {
     }
     if (next.next_vaccine_at && next.last_vaccine_at && next.next_vaccine_at < next.last_vaccine_at) {
       fields.nextVaccineAt = '下次计划不能早于上次记录';
+    }
+    if (next.next_deworm_at) {
+      const today = shanghaiParts(nowMs());
+      const todayStr = `${today.y}-${String(today.m).padStart(2, '0')}-${String(today.d).padStart(2, '0')}`;
+      if (next.next_deworm_at < todayStr) fields.nextDewormAt = '驱虫计划日期不能早于今天';
     }
 
     for (const [key, label] of [['allergyHistory', '过敏史'], ['medicalHistory', '病史'], ['medsNote', '用药注意']]) {
@@ -605,6 +618,7 @@ function registerPets(router, deps) {
     const values = [nowIso()];
     if ('lastVaccineAt' in body) { sets.push('last_vaccine_at = ?'); values.push(next.last_vaccine_at); }
     if ('nextVaccineAt' in body) { sets.push('next_vaccine_at = ?'); values.push(next.next_vaccine_at); }
+    if ('nextDewormAt' in body) { sets.push('next_deworm_at = ?'); values.push(next.next_deworm_at); }
     for (const key of ['allergyHistory', 'medicalHistory', 'medsNote']) {
       if (key in body) {
         const col = key === 'allergyHistory' ? 'allergy_history' : key === 'medicalHistory' ? 'medical_history' : 'meds_note';
@@ -614,6 +628,10 @@ function registerPets(router, deps) {
     }
     values.push(pet.id);
     db.prepare(`UPDATE pet_health SET ${sets.join(', ')} WHERE pet_id = ?`).run(...values);
+
+    // DEV07：日期保存成功后按新排期重建提醒；旧日期的未发送任务在这里作废
+    if (typeof onHealthSaved === 'function') onHealthSaved(pet);
+
     sendJson(ctx.res, 200, { health: toHealth(healthRow(pet.id)) });
   });
 

@@ -21,6 +21,7 @@ const { validateProfile, charLength } = require('./validate');
 const { registerPets } = require('./pets');
 const { registerRequests } = require('./requests');
 const { registerFulfillment } = require('./fulfillment');
+const { registerNotifications } = require('./notifications');
 
 const IMAGE_SIGNATURES = [
   { ext: 'png', test: (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
@@ -45,6 +46,12 @@ function createApp(overrides = {}) {
   fs.mkdirSync(config.uploadDir, { recursive: true });
 
   const clock = typeof overrides.now === 'function' ? overrides.now : () => Date.now();
+
+  /** 健康档案保存后的钩子：由 pets.js 调用，按新日期重排提醒（旧任务由 planReminders 作废） */
+  const onHealthSaved = (pet) => {
+    if (!pet) return;
+    notifications.planReminders(pet);
+  };
   const nowMs = () => clock();
   const nowIso = () => new Date(nowMs()).toISOString();
 
@@ -116,6 +123,16 @@ function createApp(overrides = {}) {
     sendJson(ctx.res, 200, { user });
   });
 
+  // DEV07：站内消息、订阅模板授权与健康提醒（表结构、去重与到点扫描见 notifications.js）
+  const notifications = registerNotifications(router, {
+    db,
+    config,
+    nowMs,
+    nowIso,
+    // 测试与本地取证可注入发送器，默认走微信适配器（mock 模式只模拟，不触网）
+    wechatSend: typeof overrides.wechatSend === 'function' ? overrides.wechatSend : createWechatSender(config, db)
+  });
+
   // DEV08：内容安全、举报、拉黑与注销（路由与表结构见 safety.js）
   const safety = registerSafety(router, { db, config, nowMs, nowIso });
 
@@ -123,7 +140,7 @@ function createApp(overrides = {}) {
   registerCommunity(router, { db, config, nowMs, nowIso, safety });
 
   // DEV05：订单临时会话、地址主动分享与健康摘要联动（状态口径见 order-state.js）
-  registerSessions(router, { db, config, nowMs, nowIso });
+  registerSessions(router, { db, config, nowMs, nowIso, notifications });
 
   router.add('GET', '/api/me', async (ctx) => {
     const { user } = authenticate(db, ctx.req);
@@ -197,13 +214,14 @@ function createApp(overrides = {}) {
   });
 
   // DEV02：多宠档案、健康资料与按单授权（路由与表结构见 pets.js）
-  registerPets(router, { db, tx, config, nowMs, nowIso });
+  registerPets(router, { db, tx, config, nowMs, nowIso, onHealthSaved });
 
   // DEV04：需求发布、申请与原子选人（路由与表结构见 requests.js）
-  registerRequests(router, { db, tx, config, nowMs, nowIso });
+  registerRequests(router, { db, tx, config, nowMs, nowIso, notifications });
 
   // DEV06：履约状态、协商取消与互评信用（状态口径见 order-state.js）
-  const fulfillment = registerFulfillment(router, { db, tx, config, nowMs, nowIso });
+  const fulfillment = registerFulfillment(router, { db, tx, config, nowMs, nowIso, notifications });
+
 
   /* ----------------------------- 静态头像 ----------------------------- */
 
@@ -261,17 +279,85 @@ function createApp(overrides = {}) {
 
   server.requestTimeout = 15000;
 
+  /**
+   * 一次完整扫描：内容重试、订单时限、提醒到点。
+   * 三个子任务各自带条件更新，重复执行与并发执行都不会产生第二条结果。
+   */
+  async function runSweep() {
+    const moderation = await safety.sweep();
+    const orders = fulfillment.sweepOrderTimeouts();
+    const reminders = await notifications.sweepReminders();
+    return { moderation, orders, reminders };
+  }
+
   return {
     config,
     db,
     server,
-    sweep: async () => {
-      const n = await safety.sweep();
-      fulfillment.sweepOrderTimeouts();
-      return n;
-    },
+    // 兼容既有调用与断言：返回值仍是本轮重试的内容条数
+    sweep: async () => (await runSweep()).moderation,
+    sweepReport: runSweep,
+    notifications,
     close() {
       try { db.close(); } catch { /* 已关闭 */ }
+    }
+  };
+}
+
+/**
+ * 微信订阅消息发送适配器。
+ *
+ * 三种结果：
+ *  - mock：本地模拟，只返回 simulated=true，由 notifications.js 记录「模拟已发送」，不触网；
+ *  - 未配置 WX_APPID / WX_SECRET / 模板 ID：返回 not_configured，不消耗用户授权配额；
+ *  - 已配置：按官方 subscribe/send 形态调用，失败只记 failed，不重试、不补发。
+ *
+ * 真实分支未与微信联调（无小程序资质），线上启用前需按真实模板 ID 复核字段。
+ */
+function createWechatSender(cfg, db) {
+  let cache = { token: '', expiresAt: 0 };
+  const TEMPLATE_ENV = {
+    health_reminder: cfg.wxTemplateHealth,
+    order_status: cfg.wxTemplateOrder,
+    review_invite: cfg.wxTemplateReview
+  };
+
+  async function accessToken() {
+    if (cache.token && cache.expiresAt > Date.now() + 60 * 1000) return cache.token;
+    const url = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${encodeURIComponent(cfg.wxAppId)}&secret=${encodeURIComponent(cfg.wxSecret)}`;
+    const res = await fetch(url);
+    const body = await res.json();
+    if (!body || !body.access_token) throw new Error('WX_TOKEN_FAILED');
+    cache = { token: body.access_token, expiresAt: Date.now() + Number(body.expires_in || 7200) * 1000 };
+    return cache.token;
+  }
+
+  return async function wechatSend({ userId, templateKey, relatedId }) {
+    if (cfg.authMode === 'mock') return { ok: true, simulated: true };
+    if (!cfg.wxAppId || !cfg.wxSecret) return { ok: false, reason: 'not_configured' };
+    const templateId = TEMPLATE_ENV[templateKey];
+    if (!templateId) return { ok: false, reason: 'not_configured' };
+
+    const row = db.prepare('SELECT openid FROM users WHERE id = ?').get(userId);
+    if (!row || !row.openid) return { ok: false, reason: 'no_openid' };
+
+    try {
+      const token = await accessToken();
+      const res = await fetch(`https://api.weixin.qq.com/cgi-bin/message/subscribe/send?access_token=${encodeURIComponent(token)}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          touser: row.openid,
+          template_id: templateId,
+          page: 'pages/messages/index',
+          data: { thing1: { value: '平台提醒' }, thing2: { value: String(relatedId || '') } }
+        })
+      });
+      const body = await res.json();
+      if (!body || body.errcode !== 0) return { ok: false, reason: `wx_${body && body.errcode}` };
+      return { ok: true, simulated: false };
+    } catch {
+      return { ok: false, reason: 'wx_unreachable' };
     }
   };
 }

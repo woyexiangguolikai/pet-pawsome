@@ -7,10 +7,11 @@ const { createApp } = require('../src/app');
 
 /**
  * 启动一个只监听回环地址、使用临时数据目录的服务实例。
- * 每个测试独立数据目录，互不影响。
+ * 每个测试独立数据目录，互不影响；传入 dataDir 可复用同一份数据（用于模拟进程重启）。
  */
 async function startServer(overrides = {}) {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-test-'));
+  const reuseDir = overrides.dataDir || null;
+  const dataDir = reuseDir || fs.mkdtempSync(path.join(os.tmpdir(), 'pp-test-'));
   const app = createApp({
     dataDir,
     nodeEnv: 'test',
@@ -30,13 +31,14 @@ async function startServer(overrides = {}) {
     db: app.db,
     config: app.config,
     sweep: () => app.sweep(),
+    sweepReport: () => app.sweepReport(),
     count(table) {
       return app.db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get().c;
     },
     async stop() {
       await new Promise((resolve) => app.server.close(resolve));
       app.close();
-      fs.rmSync(dataDir, { recursive: true, force: true });
+      if (!reuseDir) fs.rmSync(dataDir, { recursive: true, force: true });
     }
   };
 }

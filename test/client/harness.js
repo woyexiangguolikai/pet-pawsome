@@ -33,6 +33,7 @@ function createHarness(options = {}) {
   let modalAnswer = options.modalAnswer !== false;
   let sheetAnswer = options.sheetAnswer === undefined ? 0 : options.sheetAnswer;
   let loginCode = options.loginCode || 'mock:alice';
+  let subscribeAnswer = options.subscribeAnswer || 'accept';
 
   const calls = {
     request: [],
@@ -45,7 +46,8 @@ function createHarness(options = {}) {
     sheet: [],
     login: 0,
     loading: 0,
-    stopPullDown: 0
+    stopPullDown: 0,
+    subscribe: []
   };
 
   const emitted = [];
@@ -119,6 +121,21 @@ function createHarness(options = {}) {
         }
       });
     },
+    // 订阅消息授权：默认全部 accept，用例可改为 'reject' / 'fail'
+    requestSubscribeMessage(opts) {
+      const ids = opts.tmplIds || [];
+      calls.subscribe.push(ids);
+      setImmediate(() => {
+        if (subscribeAnswer === 'fail') {
+          if (opts.fail) opts.fail({ errMsg: 'requestSubscribeMessage:fail cancel' });
+          return;
+        }
+        const res = { errMsg: 'requestSubscribeMessage:ok' };
+        ids.forEach((id) => { res[id] = subscribeAnswer === 'reject' ? 'reject' : 'accept'; });
+        if (opts.success) opts.success(res);
+      });
+    },
+
     getFileSystemManager() {
       return {
         readFile: (opts) => setImmediate(() => opts.success({ data: 'aGVsbG8=' }))
@@ -196,7 +213,7 @@ function createHarness(options = {}) {
     return flush(3);
   }
 
-  return { load, wx, app, calls, storage, emitted, held, release, mp: MP, setModalAnswer: (v) => { modalAnswer = v; }, setSheetAnswer: (v) => { sheetAnswer = v; }, setLoginCode: (v) => { loginCode = v; } };
+  return { load, wx, app, calls, storage, emitted, held, release, mp: MP, setModalAnswer: (v) => { modalAnswer = v; }, setSheetAnswer: (v) => { sheetAnswer = v; }, setLoginCode: (v) => { loginCode = v; }, setSubscribeAnswer: (v) => { subscribeAnswer = v; } };
 }
 
 /** 等待若干轮 microtask/宏任务，让 setImmediate 链路跑完 */
