@@ -265,13 +265,27 @@ test('D05-07 未分享地址：接单方读不到门牌，地址卡只有区县�
     const { id } = await confirmedOrder(ctx, owner.token, ayou.token);
 
     const res = await api(ctx, 'GET', `/api/orders/${id}/address`, { token: ayou.token });
-    assert.equal(res.status, 403);
-    assert.equal(res.body.error.code, 'ADDRESS_NOT_SHARED');
+    assert.equal(res.status, 200, '中选但未分享：可读区县，不可读门牌');
+    assert.equal(res.body.address, '');
+    assert.equal(res.body.canRead, false);
+    assert.equal(res.body.code, 'ADDRESS_NOT_SHARED');
+    assert.equal(res.body.district, '青秀区');
 
     const session = await api(ctx, 'GET', `/api/orders/${id}/session`, { token: ayou.token });
     assert.equal(session.body.address.canRead, false);
     assert.equal(session.body.address.shared, false);
     assert.equal(JSON.stringify(session.body).includes('凤岭南路'), false);
+
+    // #4 遗留入口与详情页同口径：都是 200 + 无门牌
+    const legacy = await api(ctx, 'GET', `/api/requests/${id}/address`, { token: ayou.token });
+    assert.equal(legacy.status, 200);
+    assert.equal(legacy.body.address, '');
+    assert.equal(legacy.body.code, 'ADDRESS_NOT_SHARED');
+
+    const detail = await api(ctx, 'GET', `/api/services/requests/${id}`, { token: ayou.token });
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.address.canRead, false);
+    assert.equal(JSON.stringify(detail.body).includes('凤岭南路'), false);
 
     const outsider = await api(ctx, 'GET', `/api/orders/${id}/address`, { token: zhou.token });
     assert.equal(outsider.status, 403);
@@ -328,8 +342,18 @@ test('D05-09 只分享到小区：接单方拿到区县与模糊地点，仍无�
     assert.equal(share.body.share.level, 'area');
 
     const read = await api(ctx, 'GET', `/api/orders/${id}/address`, { token: ayou.token });
-    assert.equal(read.status, 403);
-    assert.equal(read.body.error.code, 'ADDRESS_NOT_SHARED');
+    assert.equal(read.status, 200);
+    assert.equal(read.body.level, 'area');
+    assert.equal(read.body.address, '', '只分享到小区时不返回门牌');
+    assert.equal(read.body.canRead, false);
+    assert.equal(read.body.code, 'SHARED_AREA');
+    assert.equal(read.body.areaText, '青秀山北门');
+
+    // 旧接口与详情页同口径
+    const legacy = await api(ctx, 'GET', `/api/requests/${id}/address`, { token: ayou.token });
+    assert.equal(legacy.status, 200);
+    assert.equal(legacy.body.address, '');
+    assert.equal(legacy.body.code, 'SHARED_AREA');
 
     const session = await api(ctx, 'GET', `/api/orders/${id}/session`, { token: ayou.token });
     assert.equal(session.body.address.level, 'area');
@@ -357,7 +381,11 @@ test('D05-10 撤回地址分享后立即失效，历史地址卡不再回显门�
 
     const read = await api(ctx, 'GET', `/api/orders/${id}/address`, { token: ayou.token });
     assert.equal(read.status, 403);
-    assert.equal(read.body.error.code, 'ADDRESS_NOT_SHARED');
+    assert.equal(read.body.error.code, 'ADDRESS_REVOKED');
+
+    const legacy = await api(ctx, 'GET', `/api/requests/${id}/address`, { token: ayou.token });
+    assert.equal(legacy.status, 403);
+    assert.equal(legacy.body.error.code, 'ADDRESS_REVOKED');
 
     const session = await api(ctx, 'GET', `/api/orders/${id}/session`, { token: ayou.token });
     const card = session.body.messages.find((m) => m.kind === 'address');
@@ -523,11 +551,16 @@ test('D05-15 取消与完成同样收紧；未匹配关闭不建立会话', asyn
   });
 });
 
-test('D05-16 拉黑不阻断既有订单会话，但会提示且新会话受限', async () => {
+test('D05-16 拉黑期间仅预设短语：自由文本与图片被拒，地址与健康卡不再展示', async () => {
   await withServer(async (ctx) => {
     const owner = await loginAs(ctx, 'xiaoman');
     const ayou = await loginAs(ctx, 'ayou');
     const { id } = await confirmedOrder(ctx, owner.token, ayou.token);
+    await api(ctx, 'POST', `/api/orders/${id}/address-share`, { token: owner.token, body: { level: 'detail' } });
+    await api(ctx, 'POST', `/api/orders/${id}/care-summary`, {
+      token: owner.token,
+      body: { allergies: '花生过敏', flags: { allergies: true }, confirmed: true }
+    });
 
     const block = await api(ctx, 'POST', `/api/blocks/${owner.user.id}`, { token: ayou.token, body: {} });
     assert.equal(block.status, 200, JSON.stringify(block.body));
@@ -535,9 +568,40 @@ test('D05-16 拉黑不阻断既有订单会话，但会提示且新会话受限'
     const session = await api(ctx, 'GET', `/api/orders/${id}/session`, { token: ayou.token });
     assert.equal(session.status, 200, '既有订单仍可进入');
     assert.equal(session.body.blocked, true);
+    assert.equal(session.body.presetOnly, true);
+    assert.ok(session.body.presets.length >= 3, '拉黑期间给出预设短语');
+    assert.equal(session.body.health.code, 'BLOCKED', '健康卡停止展示');
+    assert.equal(session.body.address.canRead, false);
+    assert.equal(session.body.address.code, 'ADDRESS_BLOCKED');
+    assert.equal(JSON.stringify(session.body).includes('凤岭南路'), false);
 
     const send = await api(ctx, 'POST', `/api/orders/${id}/messages`, { token: ayou.token, body: { text: '按原计划进行' } });
-    assert.equal(send.status, 201, 'PRD 5.4.4：已确认订单内仍可沟通');
+    assert.equal(send.status, 409);
+    assert.equal(send.body.error.code, 'BLOCKED_TEXT_ONLY');
+
+    const image = await api(ctx, 'POST', `/api/orders/${id}/messages`, {
+      token: ayou.token,
+      body: { images: ['https://example.com/a.png'] }
+    });
+    assert.equal(image.status, 409);
+    assert.equal(image.body.error.code, 'BLOCKED_MEDIA');
+
+    const preset = await api(ctx, 'POST', `/api/orders/${id}/messages`, {
+      token: ayou.token,
+      body: { preset: 'arrived' }
+    });
+    assert.equal(preset.status, 201, '预设短语仍可发送');
+    assert.equal(preset.body.message.text, '我已到达约定地点。');
+    assert.equal(preset.body.message.preset, 'arrived');
+
+    // 拉黑期间不新增地址
+    const share = await api(ctx, 'POST', `/api/orders/${id}/address-share`, { token: owner.token, body: { level: 'detail' } });
+    assert.equal(share.status, 409);
+    assert.equal(share.body.error.code, 'ADDRESS_BLOCKED');
+
+    const read = await api(ctx, 'GET', `/api/orders/${id}/address`, { token: ayou.token });
+    assert.equal(read.status, 403);
+    assert.equal(read.body.error.code, 'ADDRESS_BLOCKED');
 
     const caps = await api(ctx, 'GET', `/api/capabilities?peerId=${owner.user.id}`, { token: ayou.token });
     assert.equal(caps.body.capabilities.newSession, false, '新会话仍被阻止');

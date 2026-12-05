@@ -15,6 +15,8 @@ Page({
     health: null,
     healthSummary: null,
     blocked: false,
+    presetOnly: false,
+    presets: [],
     input: '',
     sending: false,
     actionError: ''
@@ -33,29 +35,49 @@ Page({
     if (this.data.id) this.load();
   },
 
+  onPullDownRefresh() {
+    // 下拉强制重读：撤回/拉黑/终态后，已展示的地址与卡片在这里被服务端结果覆盖
+    if (!this.data.id) {
+      wx.stopPullDownRefresh();
+      return;
+    }
+    this.load().then(() => wx.stopPullDownRefresh());
+  },
+
   load() {
     const seq = (this._seq = (this._seq || 0) + 1);
     this.setData({ loading: true, error: '' });
-    api.get(`/api/orders/${this.data.id}/session`)
+    return api.get(`/api/orders/${this.data.id}/session`)
       .then((res) => {
         if (seq !== this._seq) return;
+        const address = res.address || null;
         this.setData({
           loading: false,
           order: res.order,
           viewer: res.viewer,
           peer: res.peer,
           session: res.session,
-          address: res.address,
+          address,
           messages: res.messages || [],
           health: res.health,
+          healthSummary: res.health && res.health.allowed ? this.data.healthSummary : null,
           blocked: res.blocked,
+          presetOnly: Boolean(res.presetOnly),
+          presets: res.presets || [],
           sending: false
         });
         if (res.health && res.health.allowed) this.loadHealth(seq);
       })
       .catch((err) => {
         if (seq !== this._seq) return;
-        this.setData({ loading: false, error: err.message || '会话加载失败' });
+        // 进入失败时清掉已展示的地址与摘要，避免旧数据留在屏幕上
+        this.setData({
+          loading: false,
+          error: err.message || '会话加载失败',
+          address: null,
+          health: null,
+          healthSummary: null
+        });
       });
   },
 
@@ -79,6 +101,7 @@ Page({
   },
 
   send() {
+    if (this.data.presetOnly) return;
     const text = (this.data.input || '').trim();
     if (!text || this.data.sending || !this.data.session || !this.data.session.canSend) return;
     this.setData({ sending: true, actionError: '' });
@@ -89,6 +112,20 @@ Page({
           input: '',
           messages: this.data.messages.concat([res.message])
         });
+      })
+      .catch((err) => {
+        this.setData({ sending: false, actionError: err.message || '发送失败' });
+      });
+  },
+
+  // 拉黑期间只发服务端预设短语：客户端不拼文案，避免绕过限制
+  sendPreset(e) {
+    const key = e.currentTarget.dataset.key;
+    if (!key || this.data.sending || !this.data.session || !this.data.session.canSend) return;
+    this.setData({ sending: true, actionError: '' });
+    api.post(`/api/orders/${this.data.id}/messages`, { preset: key, idemKey: `${this.data.id}:${key}:${Date.now()}` })
+      .then((res) => {
+        this.setData({ sending: false, messages: this.data.messages.concat([res.message]) });
       })
       .catch((err) => {
         this.setData({ sending: false, actionError: err.message || '发送失败' });

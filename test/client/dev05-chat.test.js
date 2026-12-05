@@ -206,3 +206,88 @@ test('D05-C5 发布方分享详细地址：选择第一项即 detail，并刷新
   assert.equal(page.data.address.shared, true, '分享后应重新拉取会话');
   assert.ok(h.calls.toast.includes('已把详细地址发给对方'));
 });
+
+test('D05-C6 拉黑后切预设短语：不发自由文本，只按 key 提交', async () => {
+  const h = createHarness({
+    user: { id: 'u2' },
+    routes: {
+      'GET /api/orders/o_1/session': sessionPayload({
+        blocked: true,
+        presetOnly: true,
+        presets: [
+          { key: 'on_the_way', text: '我在路上了，会按约定时间到达。' },
+          { key: 'arrived', text: '我已到达约定地点。' }
+        ],
+        health: { code: 'BLOCKED', allowed: false },
+        address: { shared: true, level: 'detail', canRead: false, closed: true, code: 'ADDRESS_BLOCKED', notice: '地址不再展示' }
+      }),
+      'POST /api/orders/o_1/messages': {
+        statusCode: 201,
+        data: { message: { id: 'm7', orderId: 'o_1', senderId: 'u2', kind: 'text', text: '我已到达约定地点。', preset: 'arrived', images: [], createdAt: '2026-12-04T02:30:00.000Z' } }
+      }
+    }
+  });
+  const page = h.load('pages/order-chat/index.js', { id: 'o_1' });
+  page.onShow();
+  await flush();
+
+  assert.equal(page.data.presetOnly, true);
+  assert.equal(page.data.presets.length, 2);
+
+  // 自由文本入口应被页面拦掉，不产生请求
+  page.onInput({ detail: { value: '我到了，13800000000' } });
+  page.send();
+  await flush();
+  assert.equal(h.calls.request.filter((c) => c.method === 'POST').length, 0);
+
+  page.sendPreset({ currentTarget: { dataset: { key: 'arrived' } } });
+  await flush(6);
+
+  const post = h.calls.request.find((c) => c.method === 'POST');
+  assert.deepEqual(post.data.preset, 'arrived');
+  assert.equal(post.data.text, undefined, '客户端不拼文案');
+  assert.equal(page.data.messages.length, 2);
+});
+
+test('D05-C7 撤回/终态后重读：地址字段与卡片文本一起被清空', async () => {
+  let reads = 0;
+  const h = createHarness({
+    user: { id: 'u2' },
+    routes: {
+      'GET /api/orders/o_1/session': () => {
+        reads += 1;
+        if (reads === 1) {
+          return sessionPayload({
+            address: { shared: true, level: 'detail', canRead: true, code: 'SHARED_DETAIL' },
+            health: { code: 'GRANTED', allowed: true },
+            messages: [{
+              id: 'm2', orderId: 'o_1', senderId: 'u1', kind: 'address', text: '', images: [],
+              address: { level: 'detail', areaText: '青秀区 青秀山北门', text: '南宁市青秀区凤岭南路 12 号 3 栋 501', closed: false, code: 'SHARED_DETAIL', notice: '发布方已分享详细地址' },
+              createdAt: '2026-12-04T02:11:00.000Z'
+            }]
+          });
+        }
+        return sessionPayload({
+          address: { shared: false, level: 'area', canRead: false, closed: true, code: 'ADDRESS_REVOKED', notice: '发布方已撤回地址，后续不可查看。' },
+          health: { code: 'GRANTED', allowed: true },
+          messages: [{
+            id: 'm2', orderId: 'o_1', senderId: 'u1', kind: 'address', text: '', images: [],
+            address: { level: 'area', areaText: '青秀区 青秀山北门', text: '', closed: true, code: 'ADDRESS_REVOKED', notice: '发布方已撤回地址，后续不可查看。' },
+            createdAt: '2026-12-04T02:11:00.000Z'
+          }]
+        });
+      }
+    }
+  });
+  const page = h.load('pages/order-chat/index.js', { id: 'o_1' });
+  page.onShow();
+  await flush(8);
+  assert.equal(page.data.messages[0].address.text, '南宁市青秀区凤岭南路 12 号 3 栋 501');
+
+  page.onShow();
+  await flush(8);
+  assert.equal(page.data.address.canRead, false);
+  assert.equal(page.data.address.closed, true);
+  assert.equal(page.data.messages[0].address.text, '');
+  assert.equal(JSON.stringify(page.data.messages).includes('凤岭南路'), false);
+});

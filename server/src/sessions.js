@@ -19,12 +19,12 @@ const { HttpError, sendJson, readBody } = require('./http');
 const { authenticate } = require('./auth');
 const { localCheck } = require('./safety');
 const { readSealedAddress } = require('./requests');
+const { createAddressAccess, PRESET_PHRASES, presetText } = require('./address-access');
 const {
   isActive,
   isTerminal,
   labelOf,
   evaluateSession,
-  evaluateAddress,
   evaluateHealth,
   syncOrderMirror
 } = require('./order-state');
@@ -72,6 +72,11 @@ CREATE INDEX IF NOT EXISTS idx_share_order ON order_address_shares(order_id, cre
 function registerSessions(router, { db, config, nowMs, nowIso }) {
   db.exec(SCHEMA);
 
+  const addressAccess = createAddressAccess({
+    db,
+    openSealed: (sealed) => readSealedAddress(config, sealed)
+  });
+
   function hasTable(name) {
     return Boolean(db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type='table' AND name = ?").get(name));
   }
@@ -104,17 +109,11 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
   }
 
   function blockedPair(a, b) {
-    if (!hasTable('blocks') || !a || !b) return false;
-    return Boolean(db.prepare(
-      `SELECT 1 AS x FROM blocks
-        WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)`
-    ).get(a, b, b, a));
+    return addressAccess.blockedPair(a, b);
   }
 
-  function addressSuspended(orderId) {
-    if (!hasTable('safety_orders')) return false;
-    const row = db.prepare('SELECT address_suspended_at FROM safety_orders WHERE id = ?').get(orderId);
-    return Boolean(row && row.address_suspended_at);
+  function blockedOrder(order) {
+    return addressAccess.blockedOrder(order);
   }
 
   function terminalAtOf(row) {
@@ -133,10 +132,7 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
   }
 
   function latestShare(orderId) {
-    return db.prepare(
-      `SELECT * FROM order_address_shares WHERE order_id = ? AND revoked_at IS NULL
-        ORDER BY created_at DESC LIMIT 1`
-    ).get(orderId) || null;
+    return addressAccess.latestShare(orderId);
   }
 
   function shareView(row) {
@@ -152,6 +148,10 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
 
   function healthState(order, userId) {
     const role = roleOf(order, userId);
+    // 拉黑期间停止向接单方展示健康卡（发布方自身仍可管理授权）
+    if (role === 'provider' && blockedOrder(order)) {
+      return { allowed: false, code: 'BLOCKED' };
+    }
     const grant = hasTable('care_grants')
       ? db.prepare('SELECT * FROM care_grants WHERE order_id = ?').get(order.id)
       : null;
@@ -173,12 +173,7 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
       nowMs: nowMs()
     });
     const share = latestShare(order.id);
-    const address = evaluateAddress({
-      status: order.status,
-      role,
-      sharedLevel: share ? share.level : null,
-      suspended: addressSuspended(order.id)
-    });
+    const address = addressAccess.view(order, role, { share });
     return { session, address, share };
   }
 
@@ -202,45 +197,35 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
    * 终态后即使历史消息里有地址卡，也只回显已关闭，避免「取消后继续上门」。
    */
   function renderMessage(m, order, role) {
+    let meta = {};
+    try { meta = JSON.parse(m.meta || '{}'); } catch { meta = {}; }
     const base = {
       id: m.id,
       orderId: m.order_id,
       senderId: m.sender_id,
       kind: m.kind,
       text: m.text,
+      preset: meta.preset || null,
       images: JSON.parse(m.images || '[]'),
       createdAt: m.created_at
     };
     if (m.kind !== 'address') return base;
 
-    let meta = {};
-    try { meta = JSON.parse(m.meta || '{}'); } catch { meta = {}; }
-    const share = meta.shareId
-      ? db.prepare('SELECT * FROM order_address_shares WHERE id = ?').get(meta.shareId)
-      : null;
-    const decision = evaluateAddress({
-      status: order.status,
-      role,
-      sharedLevel: share && !share.revoked_at ? share.level : null,
-      suspended: addressSuspended(order.id)
-    });
-    const area = `${order.district || ''} ${order.area_text || ''}`.trim();
+    // 按「这张卡对应的分享记录」重新裁决：撤回后该卡片立即失效，不依赖写入时的快照
+    const share = addressAccess.shareById(meta.shareId);
+    const v = addressAccess.view(order, role, { share });
 
-    if (!decision.allowed) {
+    if (!v.canRead) {
       return {
         ...base,
         kind: 'address',
         address: {
-          level: share ? share.level : meta.level || 'area',
-          areaText: area,
+          level: v.level,
+          areaText: `${order.district || ''} ${order.area_text || ''}`.trim(),
           text: '',
           closed: true,
-          code: decision.code,
-          notice: decision.code === 'ADDRESS_CLOSED'
-            ? '订单已结束，详细地址已关闭'
-            : decision.code === 'ADDRESS_SUSPENDED'
-              ? '地址卡已被平台暂停展示'
-              : '未分享详细地址'
+          code: v.code,
+          notice: v.notice
         }
       };
     }
@@ -249,14 +234,12 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
       ...base,
       kind: 'address',
       address: {
-        level: decision.level,
-        areaText: area,
-        text: decision.level === 'detail'
-          ? readSealedAddress(config, (share && share.address_sealed) || order.address_sealed || '') || order.address || ''
-          : '',
+        level: v.level,
+        areaText: `${order.district || ''} ${order.area_text || ''}`.trim(),
+        text: v.address,
         closed: false,
-        code: decision.code,
-        notice: decision.level === 'detail' ? '发布方分享了详细地址' : '发布方只分享到小区/地标'
+        code: v.code,
+        notice: v.notice
       }
     };
   }
@@ -316,6 +299,7 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
 
     const peerId = role === 'owner' ? order.selected_provider_id : order.owner_id;
     const health = healthState(order, user.id);
+    const blocked = blockedOrder(order);
 
     sendJson(ctx.res, 200, {
       order: {
@@ -343,17 +327,29 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
         canSend: access.session.canSend,
         code: access.session.code === 'READ_ONLY' ? 'SESSION_READ_ONLY' : access.session.code
       },
+      // 会话摘要只给状态与精度，不内联门牌：文本统一走地址接口或历史卡片
       address: {
-        ...shareView(access.share),
-        canRead: access.address.allowed,
-        code: access.address.code
+        level: access.address.level,
+        district: access.address.district,
+        areaText: access.address.areaText,
+        canRead: access.address.canRead,
+        closed: access.address.closed,
+        code: access.address.code,
+        notice: access.address.notice,
+        shared: access.address.shared,
+        sharedAt: access.address.sharedAt,
+        revokedAt: access.address.revokedAt
       },
+      presets: blocked ? PRESET_PHRASES : [],
+      presetOnly: blocked,
       health: { code: health.code, allowed: health.allowed },
-      blocked: blockedPair(user.id, peerId),
+      blocked,
       messages: messagesOf(order, role),
-      notice: access.session.readOnly
-        ? '订单已结束：会话只读，详细地址已关闭；健康摘要按「终态 + 24 小时」到期。'
-        : '平台不收款、不担保。地址请只发给本单对方，勿转发。'
+      notice: blocked
+        ? '你们之间存在拉黑关系：本单只保留预设短语与结构化操作，地址与健康卡不再展示。'
+        : access.session.readOnly
+          ? '订单已结束：会话只读，详细地址已关闭；健康摘要按「终态 + 24 小时」到期。'
+          : '平台不收款、不担保。地址请只发给本单对方，勿转发。'
     }, { 'cache-control': 'no-store' });
   });
 
@@ -384,8 +380,25 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
     const access = accessOf(order, role);
     if (!access.session.allowed || !access.session.canSend) throwAccess(access.session);
 
-    const text = typeof body.text === 'string' ? body.text.trim() : '';
-    const rawImages = Array.isArray(body.images) ? body.images.slice(0, MAX_IMAGES + 1) : [];
+    const blocked = blockedOrder(order);
+    let text = typeof body.text === 'string' ? body.text.trim() : '';
+    let rawImages = Array.isArray(body.images) ? body.images.slice(0, MAX_IMAGES + 1) : [];
+    let meta = {};
+
+    if (blocked) {
+      // 拉黑期间只允许服务端预设短语与结构化操作，禁止自由文本、图片与新地址/联系方式
+      if (rawImages.length) {
+        throw new HttpError(409, 'BLOCKED_MEDIA', '你们之间存在拉黑关系，暂时不能发送图片');
+      }
+      const preset = presetText(body.preset);
+      if (!preset) {
+        throw new HttpError(409, 'BLOCKED_TEXT_ONLY', '你们之间存在拉黑关系，只能发送预设短语');
+      }
+      text = preset;
+      rawImages = [];
+      meta = { preset: String(body.preset) };
+    }
+
     if (!text && !rawImages.length) {
       throw new HttpError(400, 'CONTENT_EMPTY', '请先输入内容');
     }
@@ -422,8 +435,8 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
     const at = nowIso();
     db.prepare(
       `INSERT INTO order_messages (id, order_id, sender_id, kind, text, images, meta, idem_key, created_at)
-       VALUES (?, ?, ?, 'text', ?, ?, '{}', ?, ?)`
-    ).run(id, order.id, user.id, text, JSON.stringify(images), idemKey, at);
+       VALUES (?, ?, ?, 'text', ?, ?, ?, ?, ?)`
+    ).run(id, order.id, user.id, text, JSON.stringify(images), JSON.stringify(meta), idemKey, at);
     db.prepare('UPDATE order_sessions SET last_message_at = ? WHERE order_id = ?').run(at, order.id);
 
     const peerId = role === 'owner' ? order.selected_provider_id : order.owner_id;
@@ -439,32 +452,9 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
     const { user } = authenticate(db, ctx.req);
     const order = loadOrder(ctx.params.id);
     const role = assertParticipant(order, user.id);
-    const share = latestShare(order.id);
-    const decision = evaluateAddress({
-      status: order.status,
-      role,
-      sharedLevel: share ? share.level : null,
-      suspended: addressSuspended(order.id)
-    });
-
-    if (!decision.allowed) {
-      throw new HttpError(403, decision.code, decision.code === 'ADDRESS_CLOSED'
-        ? '订单已结束，详细地址已关闭'
-        : decision.code === 'ADDRESS_SUSPENDED'
-          ? '地址卡已被平台暂停展示'
-          : '发布方还没有分享详细地址');
-    }
-
-    const detail = decision.level === 'detail';
-    sendJson(ctx.res, 200, {
-      orderId: order.id,
-      level: decision.level,
-      district: order.district || '',
-      areaText: order.area_text || '',
-      address: detail
-        ? readSealedAddress(config, (share && share.address_sealed) || order.address_sealed || '') || order.address || ''
-        : ''
-    }, { 'cache-control': 'no-store' });
+    // 与需求详情、历史地址卡共用同一裁决；关闭态 403，未分享/仅小区 200 + 空 address
+    const view = addressAccess.read(order, role);
+    sendJson(ctx.res, 200, view, { 'cache-control': 'no-store' });
   });
 
   router.add('POST', '/api/orders/:id/address-share', async (ctx) => {
@@ -473,6 +463,10 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
     const order = loadOrder(ctx.params.id);
     if (order.owner_id !== user.id) {
       throw new HttpError(403, 'FORBIDDEN', '只有发布方可以分享地址');
+    }
+    // 拉黑期间不新增地址/联系方式，既有卡片按读取时的授权关闭
+    if (blockedOrder(order)) {
+      throw new HttpError(409, 'ADDRESS_BLOCKED', '你们之间存在拉黑关系，暂不能分享新地址');
     }
     if (isTerminal(order.status)) {
       throw new HttpError(409, 'ADDRESS_CLOSED', '订单已结束，不能再分享地址');

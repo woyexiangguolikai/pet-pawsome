@@ -150,6 +150,27 @@
   border-radius: 38rpx;
 }
 
+.oc-footer-preset {
+  display: block;
+}
+
+.oc-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.oc-preset {
+  display: inline-block;
+  padding: 14rpx 24rpx;
+  font-size: 24rpx;
+  line-height: 1.4;
+  color: #8A5A2B;
+  background: #FFFFFF;
+  border: 1rpx solid #F2DFCC;
+  border-radius: 999rpx;
+}
+
 .oc-more {
   display: flex;
   justify-content: center;

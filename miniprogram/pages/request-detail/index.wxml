@@ -25,10 +25,16 @@
       <view wx:if="{{request.notes}}" class="rd-line dim">{{request.notes}}</view>
     </view>
 
-    <view wx:if="{{address}}" class="card">
+    <view wx:if="{{address && address.canRead}}" class="card">
       <view class="rd-title">详细地址</view>
-      <view class="rd-line">{{address}}</view>
-      <view class="rd-line dim">只有你与对方能看到，请勿转发。</view>
+      <view class="rd-line">{{address.address}}</view>
+      <view class="rd-line dim">{{address.notice}}</view>
+    </view>
+
+    <view wx:elif="{{viewer === 'provider' && address && !address.closed}}" class="card">
+      <view class="rd-title">详细地址</view>
+      <view class="rd-line dim">{{address.notice}}</view>
+      <view class="rd-line dim">{{address.district}} {{address.areaText}}</view>
     </view>
 
     <view wx:if="{{viewer === 'owner' && applicants.length}}" class="card">
@@ -46,7 +52,7 @@
 
     <view wx:if="{{viewer === 'guest' || viewer === 'provider'}}" class="card">
       <view class="rd-title">{{viewer === 'provider' ? '你是本单接单方' : '想接这一单？'}}</view>
-      <view wx:if="{{viewer === 'provider'}}" class="rd-line dim">需求已确认，无需再次确认。详细地址在上方，费用与时间请在会话里对齐。</view>
+      <view wx:if="{{viewer === 'provider'}}" class="rd-line dim">{{address && address.canRead ? '详细地址在上方，费用与时间请在会话里对齐。' : '门牌由对方在会话里主动分享后可见，费用与时间请在会话里对齐。'}}</view>
       <block wx:elif="{{myApp && myApp.status === 'pending'}}">
         <view class="rd-line">已申请，等待对方选择。</view>
         <view class="rd-line dim">你的说明：{{myApp.message}}</view>

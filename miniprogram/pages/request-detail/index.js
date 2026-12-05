@@ -10,7 +10,7 @@ Page({
     request: null,
     applicants: [],
     myApp: null,
-    address: '',
+    address: null,
     message: '',
     applying: false,
     actionError: ''
@@ -33,14 +33,19 @@ Page({
     api.get(`/api/services/requests/${this.data.id}`, { auth: signed })
       .then((res) => {
         if (seq !== this._seq) return;
-        this.setData({ loading: false, viewer: res.viewer, request: res.request });
+        this.setData({
+          loading: false,
+          viewer: res.viewer,
+          request: res.request,
+          // 详情接口已按当前授权裁剪：这里只负责按 canRead 渲染，不自行拼接门牌
+          address: res.address || null
+        });
         if (res.viewer === 'owner') this.loadApplicants(seq);
         else if (signed) this.loadMine(seq);
-        if (res.viewer === 'owner' || res.viewer === 'provider') this.loadAddress(seq);
       })
       .catch((err) => {
         if (seq !== this._seq) return;
-        this.setData({ loading: false, error: err.message || '加载失败' });
+        this.setData({ loading: false, error: err.message || '加载失败', address: null });
       });
   },
 
@@ -61,15 +66,6 @@ Page({
         this.setData({ myApp: mine || null });
       })
       .catch(() => { /* 我的申请读取失败不阻塞详情 */ });
-  },
-
-  loadAddress(seq) {
-    api.get(`/api/requests/${this.data.id}/address`)
-      .then((res) => {
-        if (seq !== this._seq) return;
-        this.setData({ address: res.address });
-      })
-      .catch(() => this.setData({ address: '' }));
   },
 
   onMessage(e) {

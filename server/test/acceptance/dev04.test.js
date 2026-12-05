@@ -464,7 +464,7 @@ test('D04-15 未中选者状态为 not_selected，读地址 403，公开视图�
   });
 });
 
-test('D04-16 只有发布方与被选中者能读详细地址，游客未登录被拒', async () => {
+test('D04-16 中选不等于可读门牌：发布方始终可读，接单方须主动分享后才可见', async () => {
   await withServer({}, async (ctx) => {
     const owner = await loginAs(ctx, 'xiaoman');
     const ayou = await loginAs(ctx, 'ayou');
@@ -481,9 +481,18 @@ test('D04-16 只有发布方与被选中者能读详细地址，游客未登录�
     });
 
     const provider = await api(ctx, 'GET', `/api/requests/${req.id}/address`, { token: ayou.token });
-    assert.equal(provider.status, 200);
-    assert.equal(provider.body.address, ADDRESS);
+    assert.equal(provider.status, 200, '#5 R1：中选后可读区县，但无门牌');
+    assert.equal(provider.body.address, '');
+    assert.equal(provider.body.canRead, false);
+    assert.equal(provider.body.code, 'ADDRESS_NOT_SHARED');
     assert.equal(provider.headers.get('cache-control'), 'no-store');
+
+    // 中选只建立可分享对象；发布方主动分享详细地址后接单方才读得到门牌
+    await api(ctx, 'POST', `/api/orders/${req.id}/address-share`, { token: owner.token, body: { level: 'detail' } });
+    const afterShare = await api(ctx, 'GET', `/api/requests/${req.id}/address`, { token: ayou.token });
+    assert.equal(afterShare.status, 200);
+    assert.equal(afterShare.body.address, ADDRESS);
+    assert.equal(afterShare.body.code, 'SHARED_DETAIL');
 
     const ownerView = await api(ctx, 'GET', `/api/requests/${req.id}/address`, { token: owner.token });
     assert.equal(ownerView.status, 200);

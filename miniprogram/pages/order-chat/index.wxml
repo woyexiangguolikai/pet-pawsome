@@ -23,18 +23,18 @@
     </view>
 
     <view wx:if="{{blocked}}" class="oc-banner">
-      你们之间存在拉黑关系：本单仍可沟通，但不会再建立新会话。
+      你们之间存在拉黑关系：本单只保留预设短语，地址与健康卡已关闭。
     </view>
 
-    <view wx:if="{{address.shared && order.terminal === false}}" class="card oc-address">
+    <view wx:if="{{viewer === 'owner' || address.shared}}" class="card oc-address">
       <view class="oc-address-title">地址卡</view>
-      <view class="oc-line dim">{{address.level === 'detail' ? '已分享详细地址' : '已分享到小区/地标'}}</view>
-      <view wx:if="{{viewer === 'owner'}}" class="oc-actions">
-        <button class="btn btn-ghost btn-sm" bindtap="revokeAddress">撤回地址</button>
+      <view class="oc-line dim">{{address.notice}}</view>
+      <view wx:if="{{viewer === 'owner' && !presetOnly && order.terminal === false}}" class="oc-actions">
+        <button class="btn btn-ghost btn-sm" bindtap="revokeAddress" wx:if="{{address.shared}}">撤回地址</button>
       </view>
     </view>
 
-    <view class="card oc-health">
+    <view wx:if="{{!presetOnly}}" class="card oc-health">
       <view class="oc-address-title">照护摘要</view>
       <block wx:if="{{healthSummary}}">
         <view wx:for="{{healthSummary.fields}}" wx:key="key" class="oc-line">
@@ -68,11 +68,22 @@
 
     <view wx:if="{{actionError}}" class="oc-error">{{actionError}}</view>
 
-    <view wx:if="{{session.canSend}}" class="oc-footer">
+    <view wx:if="{{session.canSend && presetOnly}}" class="oc-footer oc-footer-preset">
+      <view class="oc-presets">
+        <text
+          wx:for="{{presets}}"
+          wx:key="key"
+          class="oc-preset {{sending ? 'dim' : ''}}"
+          data-key="{{item.key}}"
+          bindtap="sendPreset"
+        >{{item.text}}</text>
+      </view>
+    </view>
+    <view wx:elif="{{session.canSend}}" class="oc-footer">
       <input class="oc-input" placeholder="说点什么，别发支付凭证" value="{{input}}" bindinput="onInput" confirm-type="send" bindconfirm="send" maxlength="1000" />
       <button class="btn btn-primary btn-sm" loading="{{sending}}" bindtap="send">发送</button>
     </view>
-    <view wx:else class="oc-footer oc-footer-ro">会话只读，不能再发送消息</view>
+    <view wx:else class="oc-footer oc-footer-ro">{{presetOnly ? '拉黑期间只能发送预设短语' : '会话只读，不能再发送消息'}}</view>
 
     <view class="oc-more">
       <text class="oc-more-link" bindtap="report">举报</text>
