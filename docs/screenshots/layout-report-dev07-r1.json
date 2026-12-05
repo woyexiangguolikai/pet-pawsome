@@ -1,0 +1,43 @@
+{
+  "width": 375,
+  "height": 812,
+  "dpr": 2,
+  "pages": [
+    {
+      "page": "23-messages-list",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "dpr": 2
+      },
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false,
+      "fixedBottomBar": false,
+      "lastRow": "msg-list",
+      "lastRowBottom": 506,
+      "barTop": null,
+      "clearancePx": null,
+      "scrolledToBottom": true,
+      "lastRowReachable": true
+    },
+    {
+      "page": "24-pet-health-plan",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "dpr": 2
+      },
+      "scrollWidth": 375,
+      "scrollHeight": 978,
+      "overflow": false,
+      "fixedBottomBar": true,
+      "lastRow": "field pe-row",
+      "lastRowBottom": 708,
+      "barTop": 748,
+      "clearancePx": 40,
+      "scrolledToBottom": true,
+      "lastRowReachable": true
+    }
+  ]
+}

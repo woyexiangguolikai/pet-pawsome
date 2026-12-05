@@ -6,6 +6,7 @@
     "pages/compose/index",
     "pages/post-detail/index",
     "pages/me/index",
+    "pages/messages/index",
     "pages/report/index",
     "pages/login/index",
     "pages/profile-edit/index",

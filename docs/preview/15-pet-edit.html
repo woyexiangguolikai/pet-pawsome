@@ -548,6 +548,21 @@ view, text, image, button, input, textarea, scroll-view {
   line-height: 1.5;
 }
 
+.pe-unset {
+  color: var(--faint);
+}
+
+.pe-sub {
+  font-size: 13.00px;
+  color: var(--coral);
+  padding: 2.00px 0;
+}
+
+.pe-clear {
+  font-size: 12.00px;
+  color: var(--dim);
+}
+
 .pe-row {
   display: flex;
   align-items: center;
@@ -573,7 +588,7 @@ view, text, image, button, input, textarea, scroll-view {
 </style>
 </head>
 <body>
-<div class="nb" style="padding-top: 24px"><div class="nb-row"><div class="nb-back"><div class="nb-chevron"></div></div><div class="nb-title">编辑档案</div><div class="nb-right"></div></div></div><div class="page-body no-tab pe-body"><div class="field"><div class="field-label"><span >名字</span><span class="counter">2/20</span></div><input class="field-input" value="布丁" placeholder="例如：布丁"></div><div class="field"><div class="field-label"><span >种类</span></div><div ><div class="field-input pe-pick">猫</div></div></div><div class="field"><div class="field-label"><span >品种</span></div><input class="field-input" value="英短" placeholder="选填"></div><div class="field"><div class="field-label"><span >性别</span></div><div ><div class="field-input pe-pick">母</div></div></div><div class="field"><div class="field-label"><span >生日</span><span class="counter">3岁9个月</span></div><div ><div class="field-input pe-pick">2023-03-02</div></div></div><div class="field"><div class="field-label"><span >体重（kg）</span></div><input class="field-input" value="4.2" placeholder="选填，最多两位小数"></div><div class="field pe-row"><div class="field-label"><span >社区展示</span></div><div ></div></div><div class="pe-holder"></div></div><div class="pe-bar"><button class="btn btn-primary pe-save">保存</button></div>
+<div class="nb" style="padding-top: 24px"><div class="nb-row"><div class="nb-back"><div class="nb-chevron"></div></div><div class="nb-title">编辑档案</div><div class="nb-right"></div></div></div><div class="page-body no-tab pe-body"><div class="field"><div class="field-label"><span >名字</span><span class="counter">2/20</span></div><input class="field-input" value="布丁" placeholder="例如：布丁"></div><div class="field"><div class="field-label"><span >种类</span></div><div ><div class="field-input pe-pick">猫</div></div></div><div class="field"><div class="field-label"><span >品种</span></div><input class="field-input" value="英短" placeholder="选填"></div><div class="field"><div class="field-label"><span >性别</span></div><div ><div class="field-input pe-pick">母</div></div></div><div class="field"><div class="field-label"><span >生日</span><span class="counter">3岁9个月</span></div><div ><div class="field-input pe-pick">2023-03-02</div></div></div><div class="field"><div class="field-label"><span >体重（kg）</span></div><input class="field-input" value="4.2" placeholder="选填，最多两位小数"></div><div class="field pe-row"><div class="field-label"><span >社区展示</span></div><div ></div></div><div class="sec"><div class="sec-title">健康计划</div></div><div class="field"><div class="field-label"><span >疫苗下次</span></div><div ><div class="field-input pe-pick"></div></div></div><div class="field"><div class="field-label"><span >驱虫下次</span></div><div ><div class="field-input pe-pick"></div></div></div><div class="field pe-row"><div class="field-label"><span >微信提醒</span></div><span class="pe-sub"></span></div><div class="pe-holder"></div></div><div class="pe-bar"><button class="btn btn-primary pe-save">保存</button></div>
 
 </body>
 </html>

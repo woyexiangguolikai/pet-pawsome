@@ -426,12 +426,113 @@ const CASES = [
       sending: false,
       actionError: ''
     }
+  },
+  {
+    name: '23-messages-list',
+    page: 'messages',
+    data: {
+      top: 24,
+      tab: 'all',
+      tabs: [
+        { key: 'all', label: '全部', unread: 3 },
+        { key: 'order', label: '订单', unread: 2 },
+        { key: 'interaction', label: '互动', unread: 0 },
+        { key: 'reminder', label: '提醒', unread: 1 }
+      ],
+      unread: 3,
+      loading: false,
+      guest: false,
+      error: '',
+      hasMore: false,
+      items: [
+        {
+          id: 'n1',
+          category: 'order',
+          title: '你被选中了',
+          body: '发布方选择了你，请到订单详情查看服务安排。',
+          link: '/pages/order-detail/index?id=o1',
+          readAt: null,
+          unread: true,
+          timeText: '12月5日 09:00'
+        },
+        {
+          id: 'n2',
+          category: 'reminder',
+          title: '疫苗计划临近',
+          body: '宠物的疫苗计划日期临近，可在健康档案查看或修改日期。',
+          link: '/pages/pet-edit/index?id=p1',
+          readAt: null,
+          unread: true,
+          timeText: '12月5日 09:00'
+        },
+        {
+          id: 'n3',
+          category: 'order',
+          title: '订单已完成',
+          body: '本次服务已结束，可在 7 天内评价。',
+          link: '/pages/order-detail/index?id=o2',
+          readAt: null,
+          unread: true,
+          timeText: '12月4日 18:20'
+        },
+        {
+          id: 'n4',
+          category: 'interaction',
+          title: '收到新评价',
+          body: '对方已提交评价，可在个人主页查看。',
+          link: '/pages/me/index',
+          readAt: '2026-12-04T02:00:00.000Z',
+          unread: false,
+          timeText: '12月4日 10:02'
+        },
+        {
+          id: 'n5',
+          category: 'order',
+          title: '对方分享了地址',
+          body: '可在订单会话中查看当面地点。',
+          link: '/pages/order-chat/index?id=o1',
+          readAt: '2026-12-03T13:00:00.000Z',
+          unread: false,
+          timeText: '12月3日 21:00'
+        }
+      ]
+    }
+  },
+  {
+    name: '24-pet-health-plan',
+    page: 'pet-edit',
+    data: {
+      top: 24,
+      loading: false,
+      saving: false,
+      id: 'p1',
+      version: 3,
+      name: '布丁',
+      nameLen: 2,
+      speciesIndex: 1,
+      speciesLabels: ['猫', '狗', '其他'],
+      breed: '柯基',
+      sexIndex: 0,
+      sexLabels: ['母', '公', '不详'],
+      birthday: '2023-04-12',
+      today: '2026-12-05',
+      weight: '11.2',
+      visibility: 'private',
+      ageLabel: '3 岁 7 个月',
+      vaccineDate: '2026-12-12',
+      dewormDate: '',
+      healthVersion: 4,
+      healthSaving: false,
+      subscribeText: '已开启 · 剩 2 次',
+      errors: {}
+    }
   }
 ];
 
 fs.mkdirSync(OUT, { recursive: true });
 for (const item of CASES) {
   const html = buildPage({ pagePath: item.page, data: item.data, tabIndex: item.tab });
-  fs.writeFileSync(path.join(OUT, `${item.name}.html`), html, 'utf8');
+  // 统一 LF：输出与源文件换行无关，避免 Windows 下产生整文件差异
+  fs.writeFileSync(path.join(OUT, `${item.name}.html`), html.replace(/\r\n/g, '\n'), 'utf8');
 }
 console.log(`[preview] 已生成 ${CASES.length} 个页面 → ${path.relative(process.cwd(), OUT)}`);

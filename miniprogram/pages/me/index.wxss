@@ -63,6 +63,19 @@
   background: var(--field);
 }
 
+.row-badge {
+  min-width: 34rpx;
+  height: 34rpx;
+  padding: 0 10rpx;
+  margin-right: 14rpx;
+  border-radius: 17rpx;
+  background: var(--coral);
+  color: #fff7ee;
+  font-size: 20rpx;
+  line-height: 34rpx;
+  text-align: center;
+}
+
 .me-foot {
   margin-top: 40rpx;
   text-align: center;

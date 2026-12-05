@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS order_address_shares (
 CREATE INDEX IF NOT EXISTS idx_share_order ON order_address_shares(order_id, created_at);
 `;
 
-function registerSessions(router, { db, config, nowMs, nowIso }) {
+function registerSessions(router, { db, config, nowMs, nowIso, notifications }) {
   db.exec(SCHEMA);
 
   const addressAccess = createAddressAccess({
@@ -177,19 +177,16 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
     return { session, address, share };
   }
 
-  function notify(recipientId, type, orderId, payload) {
-    if (!hasTable('notifications') || !recipientId) return;
-    db.prepare(
-      `INSERT INTO notifications (id, recipient_id, type, related_type, related_id, payload, created_at)
-       VALUES (?, ?, ?, 'order', ?, ?, ?)`
-    ).run(
-      `nt_${crypto.randomBytes(6).toString('hex')}`,
+  function notify(recipientId, type, orderId, payload, dedupeKey) {
+    if (!notifications) return;
+    notifications.createNotification({
       recipientId,
       type,
-      orderId,
-      JSON.stringify(payload || {}),
-      nowIso()
-    );
+      relatedType: 'order',
+      relatedId: orderId,
+      payload,
+      dedupeKey
+    });
   }
 
   /**
@@ -440,7 +437,7 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
     db.prepare('UPDATE order_sessions SET last_message_at = ? WHERE order_id = ?').run(at, order.id);
 
     const peerId = role === 'owner' ? order.selected_provider_id : order.owner_id;
-    notify(peerId, 'message_received', order.id, { orderId: order.id, messageId: id });
+    notify(peerId, 'message_received', order.id, { orderId: order.id, messageId: id }, `msg:${id}:${peerId}`);
 
     const row = db.prepare('SELECT * FROM order_messages WHERE id = ?').get(id);
     sendJson(ctx.res, 201, { message: renderMessage(row, order, role), replayed: false });
@@ -493,7 +490,7 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
     db.prepare('UPDATE order_sessions SET last_message_at = ? WHERE order_id = ?').run(at, order.id);
     ensureSession(order.id);
 
-    notify(order.selected_provider_id, 'address_shared', order.id, { orderId: order.id, level });
+    notify(order.selected_provider_id, 'address_shared', order.id, { orderId: order.id, level }, `share:${id}`);
 
     const share = db.prepare('SELECT * FROM order_address_shares WHERE id = ?').get(id);
     const msg = db.prepare('SELECT * FROM order_messages WHERE id = ?').get(msgId);
@@ -514,7 +511,7 @@ function registerSessions(router, { db, config, nowMs, nowIso }) {
     if (!share) throw new HttpError(409, 'NO_ACTIVE_SHARE', '还没有可撤回的地址分享');
 
     db.prepare('UPDATE order_address_shares SET revoked_at = ? WHERE id = ?').run(nowIso(), share.id);
-    notify(order.selected_provider_id, 'address_revoked', order.id, { orderId: order.id });
+    notify(order.selected_provider_id, 'address_revoked', order.id, { orderId: order.id }, `share:${share.id}:revoked`);
     sendJson(ctx.res, 200, {
       ok: true,
       share: shareView(db.prepare('SELECT * FROM order_address_shares WHERE id = ?').get(share.id)),

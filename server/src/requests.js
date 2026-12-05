@@ -240,7 +240,7 @@ function readSealedAddress(config, sealed) {
 
 /* ------------------------------ 模块 ------------------------------ */
 
-function registerRequests(router, { db, tx, config, nowMs, nowIso }) {
+function registerRequests(router, { db, tx, config, nowMs, nowIso, notifications }) {
   db.exec(SCHEMA);
 
   const vault = vaultFor(config.dataDir);
@@ -339,19 +339,13 @@ function registerRequests(router, { db, tx, config, nowMs, nowIso }) {
     ).get(a, b, b, a));
   }
 
-  function notify({ recipientId, type, relatedType, relatedId, payload }) {
-    db.prepare(
-      `INSERT INTO notifications (id, recipient_id, type, related_type, related_id, payload, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      `nt_${crypto.randomBytes(6).toString('hex')}`,
-      recipientId,
-      type,
-      relatedType || null,
-      relatedId || null,
-      JSON.stringify(payload || {}),
-      nowIso()
-    );
+  /**
+   * 写站内消息。dedupeKey 非空时由唯一索引兜底：同一事件重复触发只留一条（DEV07 去重）。
+   * 写入失败（例如并发撞上唯一索引）不再抛出，事件本身仍以业务表为准。
+   */
+  function notify({ recipientId, type, relatedType, relatedId, payload, dedupeKey }) {
+    if (!notifications) return;
+    notifications.createNotification({ recipientId, type, relatedType, relatedId, payload, dedupeKey });
   }
 
   function recordEvent(requestId, type, actorId, idemKey, payload) {
@@ -532,7 +526,8 @@ function registerRequests(router, { db, tx, config, nowMs, nowIso }) {
         type: 'application_received',
         relatedType: 'request',
         relatedId: row.id,
-        payload: { requestId: row.id, applicationId: appId }
+        payload: { requestId: row.id, applicationId: appId },
+        dedupeKey: `apply:${row.id}:${appId}`
       });
       recordEvent(row.id, 'applied', user.id, null, { applicationId: appId });
     });
@@ -716,7 +711,8 @@ function registerRequests(router, { db, tx, config, nowMs, nowIso }) {
         type: 'application_selected',
         relatedType: 'request',
         relatedId: current.id,
-        payload: { requestId: current.id, applicationId: application.id, serviceType: current.service_type }
+        payload: { requestId: current.id, orderId: current.id, applicationId: application.id, serviceType: current.service_type },
+        dedupeKey: `selected:${current.id}`
       });
       for (const loser of losers) {
         notify({
@@ -724,7 +720,8 @@ function registerRequests(router, { db, tx, config, nowMs, nowIso }) {
           type: 'application_not_selected',
           relatedType: 'request',
           relatedId: current.id,
-          payload: { requestId: current.id, applicationId: loser.id }
+          payload: { requestId: current.id, applicationId: loser.id },
+          dedupeKey: `not_selected:${current.id}:${loser.id}`
         });
       }
 
@@ -796,46 +793,7 @@ function registerRequests(router, { db, tx, config, nowMs, nowIso }) {
     sendJson(ctx.res, 200, { request: ownerView(loadRequest(row.id)) });
   });
 
-  /* ---------------------------- 站内通知 ---------------------------- */
-
-  router.add('GET', '/api/notifications', async (ctx) => {
-    const { user } = authenticate(db, ctx.req);
-    const rows = db.prepare(
-      'SELECT * FROM notifications WHERE recipient_id = ? ORDER BY created_at DESC LIMIT 50'
-    ).all(user.id);
-    const unread = db.prepare(
-      'SELECT COUNT(*) AS c FROM notifications WHERE recipient_id = ? AND read_at IS NULL'
-    ).get(user.id).c;
-    sendJson(ctx.res, 200, {
-      items: rows.map((n) => ({
-        id: n.id,
-        type: n.type,
-        relatedType: n.related_type,
-        relatedId: n.related_id,
-        payload: JSON.parse(n.payload || '{}'),
-        readAt: n.read_at,
-        createdAt: n.created_at
-      })),
-      unread
-    });
-  });
-
-  router.add('POST', '/api/notifications/read', async (ctx) => {
-    const { user } = authenticate(db, ctx.req);
-    const body = await readBody(ctx.req);
-    const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string') : [];
-    if (!ids.length) {
-      db.prepare('UPDATE notifications SET read_at = ? WHERE recipient_id = ? AND read_at IS NULL')
-        .run(nowIso(), user.id);
-    } else {
-      const stmt = db.prepare('UPDATE notifications SET read_at = ? WHERE id = ? AND recipient_id = ?');
-      for (const id of ids) stmt.run(nowIso(), id, user.id);
-    }
-    const unread = db.prepare(
-      'SELECT COUNT(*) AS c FROM notifications WHERE recipient_id = ? AND read_at IS NULL'
-    ).get(user.id).c;
-    sendJson(ctx.res, 200, { ok: true, unread });
-  });
+  /* 站内通知的读写统一由 notifications.js 提供（DEV07），本单只负责事件写入 */
 
   return { readSealedAddress: (sealed) => vault.open(sealed) };
 }

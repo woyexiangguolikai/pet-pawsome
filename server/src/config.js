@@ -14,6 +14,10 @@ const DEFAULTS = {
   allowMockAuth: false,
   wxAppId: '',
   wxSecret: '',
+  // 订阅消息模板 ID：缺省即视为「未开通订阅消息」，只走站内消息
+  wxTemplateHealth: '',
+  wxTemplateOrder: '',
+  wxTemplateReview: '',
   sessionTtlDays: 30,
   maxAvatarBytes: 2 * 1024 * 1024,
   requestTimeoutMs: 8000,
@@ -31,6 +35,9 @@ function loadConfig(env = process.env, overrides = {}) {
   if (env.AUTH_MODE) cfg.authMode = String(env.AUTH_MODE).trim().toLowerCase();
   if (env.WX_APPID) cfg.wxAppId = String(env.WX_APPID).trim();
   if (env.WX_SECRET) cfg.wxSecret = String(env.WX_SECRET).trim();
+  if (env.WX_TEMPLATE_HEALTH) cfg.wxTemplateHealth = String(env.WX_TEMPLATE_HEALTH).trim();
+  if (env.WX_TEMPLATE_ORDER) cfg.wxTemplateOrder = String(env.WX_TEMPLATE_ORDER).trim();
+  if (env.WX_TEMPLATE_REVIEW) cfg.wxTemplateReview = String(env.WX_TEMPLATE_REVIEW).trim();
   cfg.allowMockAuth = env.ALLOW_MOCK_AUTH === '1' || String(env.ALLOW_MOCK_AUTH).toLowerCase() === 'true';
   cfg.opsSensitiveAccess = env.OPS_SENSITIVE_ACCESS === '1' || String(env.OPS_SENSITIVE_ACCESS).toLowerCase() === 'true';
 

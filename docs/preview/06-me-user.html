@@ -564,6 +564,12 @@ view, text, image, button, input, textarea, scroll-view {
   min-width: 0;
 }
 
+/* 原生 button 默认 width:100%，在 flex 行内会把文案挤成竖排，这里固定宽度 */
+.me-login {
+  flex: 0 0 84.00px;
+  width: 84.00px;
+}
+
 .me-main {
   flex: 1;
   min-width: 0;
@@ -598,6 +604,19 @@ view, text, image, button, input, textarea, scroll-view {
   background: var(--field);
 }
 
+.row-badge {
+  min-width: 17.00px;
+  height: 17.00px;
+  padding: 0 5.00px;
+  margin-right: 7.00px;
+  border-radius: 8.50px;
+  background: var(--coral);
+  color: #fff7ee;
+  font-size: 10.00px;
+  line-height: 17.00px;
+  text-align: center;
+}
+
 .me-foot {
   margin-top: 20.00px;
   text-align: center;
@@ -607,7 +626,7 @@ view, text, image, button, input, textarea, scroll-view {
 </style>
 </head>
 <body>
-<div class="page-body" style="padding-top: 24px"><div class="me-head"><div class="h1">我的</div><div class="sub me-sub">账号、宠物与记录都在这里</div></div><div class="card me-card"><div class="avatar"><span >小</span></div><div class="me-main"><div class="me-name">小满</div><div class="sub me-bio">住在青秀区，养了三只猫</div><div class="me-meta">加入于 2026.12.01 · 账号 u_ff462718…</div></div><div class="row-arrow"></div></div><div class="sec"><div class="sec-title">我的</div></div><div class="rows"><div class="row"><div class="row-main"><div class="row-title">宠物档案</div><div class="row-desc">健康资料、提醒与可见范围</div></div><div class="row-arrow"></div></div><div class="row"><div class="row-main"><div class="row-title">编辑资料</div><div class="row-desc">昵称、头像与简介</div></div><div class="row-arrow"></div></div><div class="row"><div class="row-main"><div class="row-title">设置</div><div class="row-desc">账号信息、退出登录</div></div><div class="row-arrow"></div></div></div><div class="me-foot">宠爪日常 v1.0.0 · 仅做同城信息撮合</div><div class="safe-bottom"></div></div>
+<div class="page-body" style="padding-top: 24px"><div class="me-head"><div class="h1">我的</div><div class="sub me-sub">账号、宠物与记录都在这里</div></div><div class="card me-card"><div class="avatar"><span >小</span></div><div class="me-main"><div class="me-name">小满</div><div class="sub me-bio">住在青秀区，养了三只猫</div><div class="me-meta">加入于 2026.12.01 · 账号 u_ff462718…</div></div><div class="row-arrow"></div></div><div class="sec"><div class="sec-title">我的</div></div><div class="rows"><div class="row"><div class="row-main"><div class="row-title">消息</div></div><div class="row-arrow"></div></div><div class="row"><div class="row-main"><div class="row-title">宠物档案</div><div class="row-desc">健康资料、提醒与可见范围</div></div><div class="row-arrow"></div></div><div class="row"><div class="row-main"><div class="row-title">编辑资料</div><div class="row-desc">昵称、头像与简介</div></div><div class="row-arrow"></div></div><div class="row"><div class="row-main"><div class="row-title">设置</div><div class="row-desc">账号信息、退出登录</div></div><div class="row-arrow"></div></div></div><div class="me-foot">宠爪日常 v1.0.0 · 仅做同城信息撮合</div><div class="safe-bottom"></div></div>
 <div class="tb" style="padding-bottom: 0px"><div class="tb-in"><div class="tb-item"><div class="ic ic-home"><div class="p a"></div><div class="p b"></div><div class="p c"></div><div class="p d"></div></div><div class="tb-text">首页</div></div><div class="tb-item"><div class="ic ic-comm"><div class="p a"></div><div class="p b"></div><div class="p c"></div><div class="p d"></div></div><div class="tb-text">社区</div></div><div class="tb-item"><div class="ic ic-serv"><div class="p a"></div><div class="p b"></div><div class="p c"></div><div class="p d"></div></div><div class="tb-text">服务</div></div><div class="tb-item on"><div class="ic ic-me"><div class="p a"></div><div class="p b"></div><div class="p c"></div><div class="p d"></div></div><div class="tb-text">我的</div></div></div></div>
 </body>
 </html>

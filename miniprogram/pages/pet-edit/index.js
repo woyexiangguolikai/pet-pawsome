@@ -1,5 +1,7 @@
 const api = require('../../utils/api');
 
+const TEMPLATE_HEALTH = 'health_reminder';
+
 const SPECIES = [
   { value: 'cat', label: '猫' },
   { value: 'dog', label: '狗' },
@@ -30,6 +32,12 @@ Page({
     weight: '',
     visibility: 'private',
     ageLabel: '',
+    // 健康计划（只在编辑已有档案时出现）：日期保存即重排提醒
+    vaccineDate: '',
+    dewormDate: '',
+    healthVersion: 0,
+    healthSaving: false,
+    subscribeText: '开启提醒',
     errors: {}
   },
 
@@ -42,6 +50,8 @@ Page({
     if (query && query.id) {
       this.setData({ id: query.id, loading: true, errors: {} });
       this.fetch(query.id, seq);
+      this.fetchHealth(query.id, seq);
+      this.fetchSubscribe();
     } else {
       this.setData({ id: '', version: 0, loading: false, errors: {} });
     }
@@ -72,6 +82,103 @@ Page({
         wx.showToast({ title: err.message || '加载失败', icon: 'none' });
         this.setData({ loading: false });
       });
+  },
+
+  fetchHealth(id, seq = this._seq) {
+    const mine = seq || this._seq;
+    api.get(`/api/pets/${id}/health`)
+      .then((res) => {
+        if (mine !== this._seq) return;
+        const h = res.health || {};
+        this.setData({
+          vaccineDate: h.nextVaccineAt || '',
+          dewormDate: h.nextDewormAt || '',
+          healthVersion: h.version || 0
+        });
+      })
+      .catch(() => {
+        // 健康计划读取失败不影响档案本身编辑，只是不显示计划区
+      });
+  },
+
+  /** 授权状态只展示剩余次数，不暴露模板 ID */
+  fetchSubscribe() {
+    api.get('/api/subscriptions')
+      .then((res) => {
+        const mine = (res.items || []).find((t) => t.key === TEMPLATE_HEALTH);
+        const quota = mine ? Number(mine.quota) || 0 : 0;
+        this.setData({ subscribeText: quota > 0 ? `已开启 · 剩 ${quota} 次` : '开启提醒' });
+      })
+      .catch(() => {});
+  },
+
+  /**
+   * 保存健康计划。日期留空即清除计划，服务端会作废未发送的旧提醒。
+   * 单独提交（不混进档案表单）：健康表与宠物表版本号独立，混在一起会互相顶版本。
+   */
+  saveHealth(patch) {
+    const petId = this.data.id;
+    if (!petId || this.data.healthSaving) return Promise.resolve();
+    this.setData({ healthSaving: true });
+    return api.patch(`/api/pets/${petId}/health`, Object.assign({ version: this.data.healthVersion }, patch))
+      .then((res) => {
+        if (this.data.id !== petId) return;
+        this.setData({ healthSaving: false, healthVersion: res.health.version });
+      })
+      .catch((err) => {
+        if (this.data.id !== petId) return;
+        this.setData({ healthSaving: false });
+        wx.showToast({ title: err.message || '计划未保存', icon: 'none' });
+        // 保存失败即回到服务端状态，避免界面显示一个并未生效的日期
+        this.fetchHealth(petId);
+      });
+  },
+
+  onVaccineDate(e) {
+    const value = e.detail.value || '';
+    this.setData({ vaccineDate: value });
+    this.saveHealth({ nextVaccineAt: value || null });
+  },
+
+  onDewormDate(e) {
+    const value = e.detail.value || '';
+    this.setData({ dewormDate: value });
+    this.saveHealth({ nextDewormAt: value || null });
+  },
+
+  /**
+   * 订阅授权。未配置模板或环境不支持时不伪造授权：只提示改为站内消息。
+   */
+  /** 日期选择器无法清空，单独给一个清除入口：清空即取消后续提醒 */
+  onClearDate(e) {
+    const kind = e.currentTarget.dataset.kind;
+    if (kind === 'deworm') {
+      this.setData({ dewormDate: '' });
+      this.saveHealth({ nextDewormAt: null });
+      return;
+    }
+    this.setData({ vaccineDate: '' });
+    this.saveHealth({ nextVaccineAt: null });
+  },
+
+  onSubscribe() {
+    const ids = (getApp().globalData.subscribeTmplIds || []).filter(Boolean);
+    const record = (result) => api.post('/api/subscriptions/grant', { templateKey: TEMPLATE_HEALTH, result, source: 'pet-edit' })
+      .then((res) => {
+        this.setData({ subscribeText: res.quota > 0 ? `已开启 · 剩 ${res.quota} 次` : '开启提醒' });
+        wx.showToast({ title: result === 'accept' ? '已开启提醒' : '已记录，不再提示', icon: 'none' });
+      })
+      .catch((err) => wx.showToast({ title: err.message || '操作失败', icon: 'none' }));
+
+    if (!ids.length || typeof wx.requestSubscribeMessage !== 'function') {
+      wx.showToast({ title: '当前只发送站内消息', icon: 'none' });
+      return;
+    }
+    wx.requestSubscribeMessage({
+      tmplIds: ids,
+      success: (res) => record(ids.some((id) => res[id] === 'accept') ? 'accept' : 'reject'),
+      fail: () => wx.showToast({ title: '未完成授权', icon: 'none' })
+    });
   },
 
   onName(e) {
