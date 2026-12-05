@@ -9,6 +9,7 @@
     "pages/report/index",
     "pages/login/index",
     "pages/profile-edit/index",
+    "pages/profile/index",
     "pages/settings/index",
     "pages/pets/index",
     "pages/order-detail/index",

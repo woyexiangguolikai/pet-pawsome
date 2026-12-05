@@ -37,6 +37,10 @@
   line-height: 1.6;
 }
 
+.od-link {
+  color: #8A5A2B;
+}
+
 .od-title {
   font-size: 28rpx;
   font-weight: 650;

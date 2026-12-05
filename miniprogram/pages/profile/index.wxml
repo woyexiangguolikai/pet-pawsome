@@ -1,0 +1,65 @@
+<nav-bar title="个人主页" back></nav-bar>
+
+<view class="page-body no-tab pf-body" style="padding-top: {{top}}px">
+  <view wx:if="{{error}}" class="empty">
+    <view class="empty-title">没能加载</view>
+    <view class="empty-desc">{{error}}</view>
+  </view>
+
+  <view wx:elif="{{loading}}" class="skeleton pf-skeleton"></view>
+
+  <block wx:else>
+    <view class="card pf-head">
+      <view class="pf-avatar">{{initial}}</view>
+      <view class="pf-head-main">
+        <view class="pf-name">{{user.nickname}}</view>
+        <view class="pf-meta">{{joined}} 加入{{isSelf ? ' · 你自己' : ''}}</view>
+        <view wx:if="{{user.bio}}" class="pf-bio">{{user.bio}}</view>
+      </view>
+    </view>
+
+    <view class="card pf-credit">
+      <view class="pf-credit-head">
+        <text class="pf-credit-title">近 90 天</text>
+        <text wx:if="{{credit.labels.sample}}" class="tag">{{credit.labels.sample}}</text>
+      </view>
+      <view class="pf-metrics">
+        <view class="pf-metric">
+          <view class="pf-num">{{credit.completedCount}}</view>
+          <view class="pf-label">已完成</view>
+        </view>
+        <view class="pf-metric">
+          <view class="pf-num">{{credit.cancelledCount}}</view>
+          <view class="pf-label">协商取消</view>
+        </view>
+        <view class="pf-metric">
+          <view class="pf-num">{{credit.labels.goodRate}}</view>
+          <view class="pf-label">服务好评率</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="pf-sec-title">评价</view>
+      <view wx:for="{{reviews}}" wx:key="id" class="pf-review">
+        <view class="pf-review-head">
+          <text class="pf-stars">{{item.starText}}</text>
+          <text wx:if="{{item.outcome === 'cancelled'}}" class="tag">取消后评价</text>
+          <text class="pf-date">{{item.dateText}}</text>
+        </view>
+        <view wx:if="{{item.text}}" class="pf-review-text">{{item.text}}</view>
+        <view wx:if="{{item.tags.length}}" class="pf-tags">
+          <text wx:for="{{item.tags}}" wx:key="*this" class="tag">{{item}}</text>
+        </view>
+      </view>
+      <view wx:if="{{!reviews.length}}" class="pf-empty">还没有公开评价。</view>
+    </view>
+
+    <view wx:if="{{!isSelf}}" class="pf-actions">
+      <button class="btn btn-ghost btn-sm" loading="{{busy}}" bindtap="toggleFollow">{{following ? '已关注' : '关注'}}</button>
+      <button class="btn btn-ghost btn-sm" bindtap="report">举报</button>
+    </view>
+
+    <view class="pf-safe"></view>
+  </block>
+</view>

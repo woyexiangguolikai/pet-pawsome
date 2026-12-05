@@ -497,10 +497,10 @@ test('D06-12 取消后评价单独计口径：不计入完成率与好评率，�
     assert.equal(credit.status, 200);
     assert.equal(credit.body.credit.cancelledCount, 1);
     assert.equal(credit.body.credit.completedCount, 0);
-    assert.equal(credit.body.credit.completionRate, null, '无已完成/失效，完成率显示暂无记录');
-    assert.equal(credit.body.credit.goodRate, null, '取消评价不计入好评率');
+    assert.equal(credit.body.credit.goodRate, null, '取消评价不计入服务好评率');
     assert.equal(credit.body.credit.reviewCount, 0);
     assert.equal(credit.body.credit.cancelledReviewCount, 1);
+    assert.equal(credit.body.credit.labels.goodRate, '暂无记录');
   });
 });
 
@@ -566,17 +566,21 @@ test('D06-14 信用汇总：完成率、好评率、样本提示与 90 天口径
 
     const credit = (await api(ctx, 'GET', `/api/users/${ayou.user.id}/credit`, { token: zhou.token })).body.credit;
     assert.equal(credit.completedCount, 2);
-    assert.equal(credit.cancelledCount, 1, '取消单独展示');
-    assert.equal(credit.completionRate, 100, '取消不计入完成率分母');
+    assert.equal(credit.cancelledCount, 1, '协商取消单独展示');
+    assert.equal(credit.completionRate, undefined, '首版个人卡不再展示完成率');
     assert.equal(credit.goodRate, 50, '5 星 1 条 / 2 条有效 = 50%');
     assert.equal(credit.reviewCount, 2);
-    assert.equal(credit.last90Count, 2);
-    assert.equal(credit.sampleSmall, true, '少于 5 条标注样本较少');
+    assert.equal(credit.sample, 'small', '少于 5 条标注样本较少');
+    assert.equal(credit.labels.sample, '样本较少');
+    assert.equal(credit.window.days, 90);
+    assert.equal(credit.window.timezone, 'Asia/Shanghai');
     assert.equal(credit.hasData, true);
 
     const nobody = await api(ctx, 'GET', `/api/users/${zhou.user.id}/credit`, { token: owner.token });
-    assert.equal(nobody.body.credit.completionRate, null);
     assert.equal(nobody.body.credit.goodRate, null);
+    assert.equal(nobody.body.credit.labels.goodRate, '暂无记录');
+    assert.equal(nobody.body.credit.completedCount, 0);
+    assert.equal(nobody.body.credit.cancelledCount, 0);
     assert.equal(nobody.body.credit.hasData, false);
   });
 });

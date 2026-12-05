@@ -45,8 +45,8 @@
 
     <view class="card">
       <view class="od-title">参与双方</view>
-      <view class="od-line">发布方：{{order.owner.nickname}}</view>
-      <view class="od-line" wx:if="{{order.provider}}">接单方：{{order.provider.nickname}}</view>
+      <view class="od-line od-link" data-id="{{order.owner.id}}" bindtap="openProfile">发布方：{{order.owner.nickname}}</view>
+      <view class="od-line od-link" wx:if="{{order.provider}}" data-id="{{order.provider.id}}" bindtap="openProfile">接单方：{{order.provider.nickname}}</view>
       <view class="od-line dim">{{order.rules.note}}</view>
     </view>
 

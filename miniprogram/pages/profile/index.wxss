@@ -1,0 +1,156 @@
+.pf-body {
+  padding-top: 8rpx;
+}
+
+.pf-skeleton {
+  height: 360rpx;
+}
+
+.pf-head {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  padding: var(--card-pad);
+}
+
+.pf-avatar {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 36rpx;
+  font-weight: 650;
+  color: #8A5A2B;
+  background: #FFE9DC;
+}
+
+.pf-head-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.pf-name {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: #3F2E22;
+}
+
+.pf-meta {
+  margin-top: 6rpx;
+  font-size: 24rpx;
+  color: var(--ink-3);
+}
+
+.pf-bio {
+  margin-top: 8rpx;
+  font-size: 26rpx;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+
+.pf-credit {
+  padding: var(--card-pad);
+}
+
+.pf-credit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pf-credit-title {
+  font-size: 26rpx;
+  font-weight: 650;
+  color: #3F2E22;
+}
+
+.pf-metrics {
+  display: flex;
+  margin-top: 20rpx;
+}
+
+.pf-metric {
+  flex: 1;
+  min-width: 0;
+}
+
+.pf-num {
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #3F2E22;
+  line-height: 1.2;
+}
+
+.pf-label {
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: var(--ink-3);
+}
+
+.pf-sec-title {
+  font-size: 26rpx;
+  font-weight: 650;
+  color: #3F2E22;
+  padding: var(--card-pad);
+  padding-bottom: 0;
+}
+
+.pf-review {
+  padding: 20rpx var(--card-pad);
+  border-top: 1rpx solid var(--line);
+}
+
+.pf-review:first-of-type {
+  border-top: 0;
+}
+
+.pf-review-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.pf-stars {
+  font-size: 26rpx;
+  color: #E08A4E;
+  font-weight: 650;
+}
+
+.pf-date {
+  margin-left: auto;
+  font-size: 22rpx;
+  color: var(--ink-3);
+}
+
+.pf-review-text {
+  margin-top: 8rpx;
+  font-size: 26rpx;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+
+.pf-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 10rpx;
+}
+
+.pf-empty {
+  padding: 40rpx var(--card-pad);
+  font-size: 26rpx;
+  color: var(--ink-3);
+}
+
+.pf-actions {
+  display: flex;
+  gap: 20rpx;
+  margin-top: 24rpx;
+}
+
+.pf-safe {
+  height: 48rpx;
+}

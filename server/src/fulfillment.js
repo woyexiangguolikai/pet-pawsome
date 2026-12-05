@@ -35,6 +35,10 @@ const {
 
 const SERVICE_LABELS = { dog_walking: '遛狗', cat_feeding: '上门喂食' };
 
+/** 信用窗口：Asia/Shanghai 近 90 个自然日（含今天） */
+const TZ_OFFSET_MS = 8 * 60 * 60 * 1000;
+const CREDIT_WINDOW_DAYS = 90;
+
 const DIMENSIONS = {
   owner_to_provider: [
     { key: 'punctuality', label: '守时' },
@@ -900,43 +904,94 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso }) {
     return now >= Date.parse(order.terminal_at) + REVIEW_WINDOW_MS;
   }
 
-  function creditOf(userId) {
-    const now = nowMs();
-    const rows = db.prepare(
-      "SELECT * FROM requests WHERE selected_provider_id = ? AND status IN ('completed','cancelled','expired')"
-    ).all(userId);
-    const completedCount = rows.filter((r) => r.status === STATUS.COMPLETED).length;
-    const cancelledCount = rows.filter((r) => r.status === STATUS.CANCELLED).length;
-    const expiredCount = rows.filter((r) => r.status === STATUS.EXPIRED).length;
-    // PRD 5.3.7：取消单不计入完成率。分母只保留「已完成 + 已失效」，取消单独展示，避免把协商取消当违约。
-    const decided = completedCount + expiredCount;
+  /**
+   * 近 90 个自然日窗口（含今天），按 Asia/Shanghai 零点切日。
+   * 订单按终态发生日期归属，评价按提交时间归属；两者都对外写明，避免口径漂移。
+   */
+  function creditWindow(now) {
+    const local = now + TZ_OFFSET_MS;
+    const todayStart = Math.floor(local / DAY_MS) * DAY_MS - TZ_OFFSET_MS;
+    const from = todayStart - (CREDIT_WINDOW_DAYS - 1) * DAY_MS;
+    return { from, to: now, fromIso: new Date(from).toISOString(), toIso: new Date(now).toISOString() };
+  }
 
-    const all = db.prepare("SELECT * FROM order_reviews WHERE reviewee_id = ? AND status = 'published'").all(userId);
-    const visible = all.filter((r) => {
+  function publicReviewsOf(userId, now) {
+    const all = db.prepare(
+      "SELECT * FROM order_reviews WHERE reviewee_id = ? AND status = 'published' ORDER BY created_at DESC"
+    ).all(userId);
+    return all.filter((r) => {
       const peer = db.prepare('SELECT 1 AS x FROM order_reviews WHERE order_id = ? AND reviewer_id <> ?')
         .get(r.order_id, r.reviewer_id);
       return isPublicReview(r, Boolean(peer), now);
     });
+  }
 
-    const completedReviews = visible.filter((r) => r.outcome === 'completed');
-    const cancelledReviews = visible.filter((r) => r.outcome === 'cancelled');
-    const good = completedReviews.filter((r) => Number(r.overall) >= 4).length;
-    const last90 = completedReviews.filter((r) => now - Date.parse(r.created_at) <= 90 * DAY_MS).length;
+  /**
+   * 个人信用：只展示近 90 天已完成单数、协商取消单数与服务好评率。
+   * 首版不展示完成率，也不新增取消率；无人接单而失效的需求不归入任何接单方。
+   */
+  function creditOf(userId) {
+    const now = nowMs();
+    const win = creditWindow(now);
+
+    const orders = db.prepare(
+      "SELECT * FROM requests WHERE selected_provider_id = ? AND status IN ('completed','cancelled')"
+    ).all(userId);
+    const inWindow = orders.filter((r) => {
+      const at = Date.parse(r.terminal_at || '');
+      return Number.isFinite(at) && at >= win.from && at <= win.to;
+    });
+    const completedCount = inWindow.filter((r) => r.status === STATUS.COMPLETED).length;
+    const cancelledCount = inWindow.filter((r) => r.status === STATUS.CANCELLED).length;
+
+    const reviews = publicReviewsOf(userId, now).filter((r) => {
+      const at = Date.parse(r.created_at || '');
+      return Number.isFinite(at) && at >= win.from && at <= win.to;
+    });
+    const serviceReviews = reviews.filter((r) => r.outcome === 'completed');
+    const cancelledReviews = reviews.filter((r) => r.outcome === 'cancelled');
+    const goodCount = serviceReviews.filter((r) => Number(r.overall) >= 4).length;
+    const goodRate = serviceReviews.length ? Math.round((goodCount / serviceReviews.length) * 100) : null;
 
     return {
       userId,
+      window: {
+        days: CREDIT_WINDOW_DAYS,
+        from: win.fromIso,
+        to: win.toIso,
+        timezone: 'Asia/Shanghai',
+        attribution: '订单按终态日（requests.terminal_at）、评价按提交时间（order_reviews.created_at）'
+      },
       completedCount,
       cancelledCount,
-      expiredCount,
-      completionRate: decided > 0 ? Math.round((completedCount / decided) * 100) : null,
-      goodRate: completedReviews.length ? Math.round((good / completedReviews.length) * 100) : null,
-      reviewCount: completedReviews.length,
-      last90Count: last90,
+      goodRate,
+      reviewCount: serviceReviews.length,
+      goodCount,
       cancelledReviewCount: cancelledReviews.length,
-      sampleSmall: completedReviews.length > 0 && completedReviews.length < 5,
-      hasData: decided > 0,
-      note: '信用指标仅用于判断，不影响需求列表与申请排序。'
+      sample: serviceReviews.length === 0 ? 'none' : (serviceReviews.length < 5 ? 'small' : 'ok'),
+      hasData: completedCount + cancelledCount > 0 || serviceReviews.length > 0 || cancelledReviews.length > 0,
+      labels: {
+        goodRate: goodRate === null ? '暂无记录' : `${goodRate}%`,
+        sample: serviceReviews.length > 0 && serviceReviews.length < 5 ? '样本较少' : ''
+      },
+      note: '近 90 个自然日（含今天，Asia/Shanghai）；信用指标不参与需求列表与申请排序。'
     };
+  }
+
+  function reviewListOf(userId, now, limit = 30) {
+    return publicReviewsOf(userId, now).slice(0, limit).map((r) => ({
+      id: r.id,
+      outcome: r.outcome,
+      overall: Number(r.overall),
+      text: r.text,
+      tags: JSON.parse(r.tags || '[]'),
+      dimensions: dimensionsOf(r.direction).map((d) => ({
+        label: d.label,
+        score: JSON.parse(r.scores || '{}')[d.key] === undefined ? null : JSON.parse(r.scores || '{}')[d.key]
+      })),
+      appealStatus: r.appeal_status,
+      createdAt: r.created_at
+    }));
   }
 
   router.add('GET', '/api/users/:id/credit', async (ctx) => {
@@ -950,28 +1005,44 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso }) {
     const target = ctx.params.id;
     const exists = db.prepare('SELECT 1 AS x FROM users WHERE id = ?').get(target);
     if (!exists) throw new HttpError(404, 'USER_NOT_FOUND', '用户不存在');
-    const now = nowMs();
-    const all = db.prepare(
-      "SELECT * FROM order_reviews WHERE reviewee_id = ? AND status = 'published' ORDER BY created_at DESC LIMIT 30"
-    ).all(target);
-    const items = all.filter((r) => {
-      const peer = db.prepare('SELECT 1 AS x FROM order_reviews WHERE order_id = ? AND reviewer_id <> ?')
-        .get(r.order_id, r.reviewer_id);
-      return isPublicReview(r, Boolean(peer), now);
-    }).map((r) => ({
-      id: r.id,
-      outcome: r.outcome,
-      overall: Number(r.overall),
-      text: r.text,
-      tags: JSON.parse(r.tags || '[]'),
-      dimensions: dimensionsOf(r.direction).map((d) => ({
-        label: d.label,
-        score: JSON.parse(r.scores || '{}')[d.key] === undefined ? null : JSON.parse(r.scores || '{}')[d.key]
-      })),
-      appealStatus: r.appeal_status,
-      createdAt: r.created_at
-    }));
-    sendJson(ctx.res, 200, { items, credit: creditOf(target) });
+    sendJson(ctx.res, 200, { items: reviewListOf(target, nowMs()), credit: creditOf(target) });
+  });
+
+  /** 个人主页一次取齐：公开资料 + 信用 + 最近评价 + 关注/拉黑状态 */
+  router.add('GET', '/api/users/:id/profile', async (ctx) => {
+    const target = ctx.params.id;
+    const user = db.prepare(
+      'SELECT id, nickname, avatar_url, bio, created_at FROM users WHERE id = ?'
+    ).get(target);
+    if (!user) throw new HttpError(404, 'USER_NOT_FOUND', '用户不存在');
+
+    let viewer = null;
+    try { viewer = authenticate(db, ctx.req).user; } catch { viewer = null; }
+
+    const following = viewer && hasTable('follows')
+      ? Boolean(db.prepare('SELECT 1 AS x FROM follows WHERE follower_id = ? AND followee_id = ?').get(viewer.id, target))
+      : false;
+    const blocked = viewer && hasTable('blocks')
+      ? Boolean(db.prepare(
+        `SELECT 1 AS x FROM blocks
+          WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)`
+      ).get(viewer.id, target, target, viewer.id))
+      : false;
+
+    sendJson(ctx.res, 200, {
+      user: {
+        id: user.id,
+        nickname: user.nickname,
+        avatarUrl: user.avatar_url || '',
+        bio: user.bio || '',
+        joinedAt: user.created_at
+      },
+      isSelf: Boolean(viewer && viewer.id === target),
+      following,
+      blocked,
+      credit: creditOf(target),
+      reviews: reviewListOf(target, nowMs(), 10)
+    });
   });
 
   return { sweepOrderTimeouts, creditOf };

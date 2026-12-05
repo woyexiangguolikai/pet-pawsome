@@ -132,6 +132,12 @@ Page({
     wx.navigateTo({ url: `/pages/review/index?id=${this.data.id}` });
   },
 
+  openProfile(e) {
+    const id = e.currentTarget.dataset.id;
+    if (!id) return;
+    wx.navigateTo({ url: `/pages/profile/index?id=${id}` });
+  },
+
   onBack() {
     wx.navigateBack();
   }

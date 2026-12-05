@@ -235,6 +235,70 @@ const CASES = [
         visibility: i % 2 === 0 ? 'community' : 'private'
       }))
     }
+  },
+  {
+    // 个人主页信用卡：近 90 天三项 + 评价列表，检查三星数值与取消后评价标记
+    name: '21-profile-credit',
+    page: 'profile',
+    data: {
+      top: 24,
+      id: 'u2',
+      myId: 'u1',
+      loading: false,
+      error: '',
+      user: { id: 'u2', nickname: '阿柚', avatarUrl: '', bio: '住在青秀区，常接遛狗和上门喂食', joinedAt: '2026-11-02T02:00:00.000Z' },
+      initial: '阿',
+      joined: '2026.11',
+      isSelf: false,
+      following: false,
+      busy: false,
+      credit: {
+        window: { days: 90, timezone: 'Asia/Shanghai' },
+        completedCount: 10,
+        cancelledCount: 1,
+        goodRate: 80,
+        reviewCount: 10,
+        goodCount: 8,
+        cancelledReviewCount: 1,
+        sample: 'ok',
+        labels: { goodRate: '80%', sample: '' }
+      },
+      reviews: [
+        { id: 'rv1', outcome: 'completed', overall: 5, starText: '★ 5', dateText: '12.01', text: '准时到，牵引绳收得很整齐。', tags: ['准时', '照护细心'] },
+        { id: 'rv2', outcome: 'completed', overall: 4, starText: '★ 4', dateText: '11.28', text: '', tags: ['沟通顺畅'] },
+        { id: 'rv3', outcome: 'cancelled', overall: 2, starText: '★ 2', dateText: '11.20', text: '临时改期，沟通还行。', tags: [] }
+      ]
+    }
+  },
+  {
+    // 评价页点星：确认 375px 星级行不换行、点击态可辨
+    name: '22-review-stars',
+    page: 'review',
+    data: {
+      top: 24,
+      id: 'o_1',
+      loading: false,
+      error: '',
+      order: { id: 'o_1', status: 'completed', statusLabel: '已完成', serviceLabel: '遛狗', serviceDate: '2026-12-10', petName: '布丁' },
+      state: { open: true, outcome: 'completed', code: 'REVIEW_OPEN', deadline: '2026-12-17T02:00:00.000Z' },
+      mine: null,
+      peer: null,
+      dimensions: [
+        { key: 'punctuality', label: '守时' },
+        { key: 'communication', label: '沟通' },
+        { key: 'execution', label: '照护执行' }
+      ],
+      tags: ['准时', '照护细心', '沟通顺畅', '照片及时', '态度友好'],
+      stars: [1, 2, 3, 4, 5],
+      scores: { punctuality: 4, communication: 5, execution: 0 },
+      text: '',
+      pickedTags: ['准时'],
+      submitting: false,
+      actionError: '',
+      appealOpen: false,
+      appealReason: '',
+      appealSent: false
+    }
   }
 ];
 

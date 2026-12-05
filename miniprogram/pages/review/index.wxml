@@ -25,7 +25,7 @@
       <view wx:if="{{mine.tags.length}}" class="rv-tags">
         <text wx:for="{{mine.tags}}" wx:key="*this" class="tag">{{item}}</text>
       </view>
-      <view class="rv-line dim">{{mine.outcome === 'cancelled' ? '取消后评价：不计入完成率与好评率。' : '已提交，不可修改。'}}</view>
+      <view class="rv-line dim">{{mine.outcome === 'cancelled' ? '取消后评价：单独展示，不计入服务好评率。' : '已提交，不可修改。'}}</view>
       <view wx:if="{{mine.canAppeal}}" class="rv-actions">
         <button class="btn btn-ghost btn-sm" bindtap="toggleAppeal">申诉</button>
       </view>
@@ -74,7 +74,7 @@
           bindtap="toggleTag"
         >{{item}}</text>
       </view>
-      <view wx:if="{{state.outcome === 'cancelled'}}" class="rv-line dim">这是取消后评价，不计入完成率与好评率。</view>
+      <view wx:if="{{state.outcome === 'cancelled'}}" class="rv-line dim">这是取消后评价，单独展示，不计入服务好评率。</view>
       <button class="btn btn-primary rv-submit" loading="{{submitting}}" bindtap="submit">提交评价</button>
     </view>
 

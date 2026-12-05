@@ -1,0 +1,43 @@
+{
+  "width": 375,
+  "height": 812,
+  "dpr": 2,
+  "pages": [
+    {
+      "page": "21-profile-credit",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "dpr": 2
+      },
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false,
+      "fixedBottomBar": false,
+      "lastRow": "pf-safe",
+      "lastRowBottom": 686,
+      "barTop": null,
+      "clearancePx": null,
+      "scrolledToBottom": true,
+      "lastRowReachable": true
+    },
+    {
+      "page": "22-review-stars",
+      "viewport": {
+        "width": 375,
+        "height": 812,
+        "dpr": 2
+      },
+      "scrollWidth": 375,
+      "scrollHeight": 812,
+      "overflow": false,
+      "fixedBottomBar": false,
+      "lastRow": "rv-safe",
+      "lastRowBottom": 632,
+      "barTop": null,
+      "clearancePx": null,
+      "scrolledToBottom": true,
+      "lastRowReachable": true
+    }
+  ]
+}
