@@ -156,7 +156,7 @@ R1 之后复跑（2026-12-05）：新增 J06（拉黑跨单），6/6；全量 20
 | `node --test server/test/acceptance/dev05-r1.test.js` | 8 / 8 |
 | `node --test server/test/acceptance/dev04.test.js` | 17 / 17（D04-16 已按 R1 更新） |
 | `node --test test/client/dev05-chat.test.js` | 8 / 8 |
-| `npm test` | 161 / 161，0 跳过 |
+| `npm test` | 162 / 162，0 跳过 |
 | `npm run check` | 通过（页面 15 · 文件 60 · 事件绑定 97） |
 | `PREVIEW_FILTER=18,19,20 node scripts/preview/shoot.js` | 3 / 3 页无横向溢出且末行可达 |
 
