@@ -24,7 +24,11 @@ const DEFAULTS = {
   // 后台扫描节拍：提醒到点、订单时限、内容重试共用。默认 1 分钟。
   sweepIntervalMs: 60 * 1000,
   // 运营敏感字段访问：需数据分类签核后才可开启（产品决定 Q7）
-  opsSensitiveAccess: false
+  opsSensitiveAccess: false,
+  // 首次部署引导：仅在没有任何运营账号时创建管理员，之后应清空这两个变量
+  opsBootstrapLogin: '',
+  opsBootstrapPassword: '',
+  opsBootstrapName: ''
 };
 
 function loadConfig(env = process.env, overrides = {}) {
@@ -47,6 +51,9 @@ function loadConfig(env = process.env, overrides = {}) {
   }
   cfg.allowMockAuth = env.ALLOW_MOCK_AUTH === '1' || String(env.ALLOW_MOCK_AUTH).toLowerCase() === 'true';
   cfg.opsSensitiveAccess = env.OPS_SENSITIVE_ACCESS === '1' || String(env.OPS_SENSITIVE_ACCESS).toLowerCase() === 'true';
+  if (env.OPS_BOOTSTRAP_LOGIN) cfg.opsBootstrapLogin = String(env.OPS_BOOTSTRAP_LOGIN).trim().toLowerCase();
+  if (env.OPS_BOOTSTRAP_PASSWORD) cfg.opsBootstrapPassword = String(env.OPS_BOOTSTRAP_PASSWORD);
+  if (env.OPS_BOOTSTRAP_NAME) cfg.opsBootstrapName = String(env.OPS_BOOTSTRAP_NAME).trim();
 
   Object.assign(cfg, overrides);
   cfg.dbPath = cfg.dbPath || path.join(cfg.dataDir, 'app.db');

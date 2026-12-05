@@ -16,12 +16,21 @@
 const crypto = require('node:crypto');
 const { HttpError, sendJson, readBody } = require('./http');
 const { authenticate } = require('./auth');
+const { OPS_MEMBERS_DDL } = require('./ops');
 
 const REASONS = ['违法违规', '骚扰', '隐私泄露', '站外引流', '其他'];
 const RETRY_PLAN = [60 * 1000, 5 * 60 * 1000, 30 * 60 * 1000];
 const MAX_ATTEMPTS = 4; // 首次 + 第 1/5/30 分钟
 const REPORT_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_NICKNAME = '宠爪用户';
+/** 举报处置结果文案：与运营端 ACTIONS.report 保持一致，当事人只看到结果与说明 */
+const REPORT_ACTION_LABELS = {
+  block_content: '屏蔽内容并提醒作者',
+  keep_content: '维持内容，不处置',
+  warn_author: '警告作者',
+  restrict_author: '限制作者发布 7 天',
+  ban_author: '封禁作者'
+};
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS content_items (
@@ -83,12 +92,10 @@ CREATE TABLE IF NOT EXISTS sanctions (
   reason     TEXT NOT NULL,
   actor_id   TEXT,
   created_at TEXT NOT NULL,
-  lifted_at  TEXT
-);
-
-CREATE TABLE IF NOT EXISTS ops_members (
-  user_id TEXT PRIMARY KEY,
-  role    TEXT NOT NULL
+  lifted_at  TEXT,
+  expires_at TEXT,
+  case_id    TEXT,
+  lifted_by  TEXT
 );
 
 CREATE TABLE IF NOT EXISTS safety_orders (
@@ -171,8 +178,9 @@ function withTimeout(promise, ms) {
 /* ------------------------------ 注册 ------------------------------ */
 
 function registerSafety(router, deps) {
-  const { db, config, nowMs, nowIso } = deps;
+  const { db, config, nowMs, nowIso, ops } = deps;
   db.exec(SCHEMA);
+  db.exec(OPS_MEMBERS_DDL); // 与 ops.js 同一份定义，幂等；单独注册本模块时也能用
 
   const cfg = {
     timeoutMs: (config.moderation && config.moderation.timeoutMs) || 10000,
@@ -194,6 +202,21 @@ function registerSafety(router, deps) {
 
   function assertOps(userId) {
     if (!isOps(userId)) throw new HttpError(403, 'OPS_REQUIRED', '仅运营可执行该操作');
+  }
+
+  /**
+   * 发布闸门：禁言/限制/封禁在服务端生效，不依赖客户端按钮。
+   * 限制到期由时间比较自动解除，不需要定时任务。
+   */
+  function assertPublishAllowed(userId) {
+    const sanction = activeSanction(userId);
+    if (!sanction) return;
+    if (sanction.type === 'mute') throw new HttpError(403, 'ACCOUNT_MUTED', '账号当前被限制发言，可在设置页查看说明');
+    if (sanction.type === 'ban') throw new HttpError(403, 'ACCOUNT_BANNED', '账号已被封禁，不能发布内容');
+    if (sanction.type === 'restrict') {
+      const until = sanction.expires_at ? String(sanction.expires_at).slice(0, 10) : '';
+      throw new HttpError(403, 'ACCOUNT_RESTRICTED', `账号发布受限${until ? `至 ${until}` : ''}，可在设置页查看说明`);
+    }
   }
 
   function parseImages(raw) {
@@ -317,6 +340,7 @@ function registerSafety(router, deps) {
   }
 
   async function createContent(userId, body) {
+    assertPublishAllowed(userId);
     const kind = ['post', 'comment'].includes(body.kind) ? body.kind : 'post';
     const text = typeof body.text === 'string' ? body.text.trim() : '';
     const images = Array.isArray(body.images) ? body.images.slice(0, 9) : [];
@@ -482,6 +506,7 @@ function registerSafety(router, deps) {
       const elapsed = nowMs() - Date.parse(last.created_at);
       const expired = last.status === 'closed' && elapsed >= REPORT_WINDOW_MS;
       if (!expired) {
+        if (ops) ops.caseFromReport(last);
         sendJson(ctx.res, 200, {
           deduped: true,
           report: {
@@ -500,6 +525,9 @@ function registerSafety(router, deps) {
       `INSERT INTO reports (id, reporter_id, target_type, target_id, reason, note, evidence, status, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)`
     ).run(id, user.id, body.targetType, body.targetId, body.reason, note, JSON.stringify(evidence), nowIso());
+
+    // 进运营队列：举报与工单一对一，重复补证不会新建工单
+    if (ops) ops.caseFromReport({ id, reporter_id: user.id, target_type: body.targetType, target_id: body.targetId, reason: body.reason });
 
     sendJson(ctx.res, 201, {
       deduped: false,
@@ -537,6 +565,21 @@ function registerSafety(router, deps) {
     if (isReporter || isAssigned) {
       payload.note = report.note;
       payload.evidence = parseImages(report.evidence);
+      // 当事人回执：只给处置结果、理由、处理人与时间，不披露举报人
+      const caseRow = db.prepare("SELECT * FROM ops_cases WHERE kind = 'report' AND ref_id = ?").get(report.id);
+      const decision = caseRow ? db.prepare('SELECT * FROM ops_decisions WHERE case_id = ?').get(caseRow.id) : null;
+      if (decision) {
+        const operator = db.prepare('SELECT name FROM ops_staff WHERE user_id = ?').get(decision.actor_id);
+        payload.decision = {
+          action: decision.action,
+          label: REPORT_ACTION_LABELS[decision.action] || decision.action,
+          reason: decision.reason,
+          operator: operator ? operator.name : '',
+          at: decision.created_at
+        };
+      } else if (caseRow) {
+        payload.pending = true;
+      }
     }
     if (isReporter) payload.reporterView = true;
     if (isAssigned) payload.assignedView = true;
@@ -629,8 +672,12 @@ function registerSafety(router, deps) {
     sendJson(ctx.res, 200, { ok: true, removed: Number(info.changes || 0), restoredApplications: 0, restoredGrants: 0 });
   });
 
+  /** 生效中的处置：已解除或已到期都不算；到期靠时间比较，不需要定时任务 */
   function activeSanction(userId) {
-    return db.prepare('SELECT * FROM sanctions WHERE user_id = ? AND lifted_at IS NULL ORDER BY created_at DESC').get(userId);
+    const row = db.prepare('SELECT * FROM sanctions WHERE user_id = ? AND lifted_at IS NULL ORDER BY created_at DESC').get(userId);
+    if (!row) return null;
+    if (row.expires_at && Date.parse(row.expires_at) <= nowMs()) return null;
+    return row;
   }
 
   function blockedPair(a, b) {
@@ -647,6 +694,7 @@ function registerSafety(router, deps) {
     const sanction = activeSanction(user.id);
     const muted = Boolean(sanction && sanction.type === 'mute');
     const banned = Boolean(sanction && sanction.type === 'ban');
+    const restricted = Boolean(sanction && sanction.type === 'restrict');
     const blocked = peerId ? blockedPair(user.id, peerId) : false;
 
     const order = orderId && hasTable('safety_orders')
@@ -656,7 +704,7 @@ function registerSafety(router, deps) {
     const activeOrder = Boolean(order && ['confirmed', 'in_progress'].includes(order.status));
 
     const caps = {
-      communityPost: !(muted || banned),
+      communityPost: !(muted || banned || restricted),
       freeText: !(muted || banned || blocked),
       images: !(banned || blocked),
       newAddress: !(banned || blocked),
@@ -667,6 +715,8 @@ function registerSafety(router, deps) {
       presetPhrases: blocked || banned || muted,
       structuredOps: activeOrder && !banned,
       requestCancel: Boolean(activeOrder || terminal) && !banned,
+      // 限制发布同时作用于社区发帖与发布需求（原型 T15-4）
+      publishRequest: !(muted || banned || restricted),
       report: true,
       appeal: true,
       readOnly: terminal
@@ -675,7 +725,7 @@ function registerSafety(router, deps) {
 
     sendJson(ctx.res, 200, {
       capabilities: caps,
-      sanction: sanction ? { type: sanction.type, reason: sanction.reason } : null,
+      sanction: sanction ? { type: sanction.type, reason: sanction.reason, until: sanction.expires_at || null } : null,
       blocked
     });
   });
@@ -783,7 +833,7 @@ function registerSafety(router, deps) {
   }
 
   // createContent 供 #3 的社区模块复用同一条检测流水线（帖子/评论）
-  return { sweep, guardProfile, isOps, createContent };
+  return { sweep, guardProfile, isOps, assertPublishAllowed, createContent };
 }
 
 module.exports = { registerSafety, createLocalProvider, localCheck, REASONS, RETRY_PLAN, MAX_ATTEMPTS };

@@ -240,7 +240,7 @@ function readSealedAddress(config, sealed) {
 
 /* ------------------------------ 模块 ------------------------------ */
 
-function registerRequests(router, { db, tx, config, nowMs, nowIso, notifications }) {
+function registerRequests(router, { db, tx, config, nowMs, nowIso, notifications, safety }) {
   db.exec(SCHEMA);
 
   const vault = vaultFor(config.dataDir);
@@ -376,6 +376,8 @@ function registerRequests(router, { db, tx, config, nowMs, nowIso, notifications
 
   router.add('POST', '/api/requests', async (ctx) => {
     const { user } = authenticate(db, ctx.req);
+    // 限制发布/禁言/封禁在服务端生效：客户端能力位只是提示
+    if (safety && typeof safety.assertPublishAllowed === 'function') safety.assertPublishAllowed(user.id);
     const body = await readBody(ctx.req);
     const parsed = validatePublish(body);
     if (parsed.fields) {

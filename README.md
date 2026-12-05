@@ -17,8 +17,9 @@ miniprogram/            原生微信小程序（无第三方框架）
   utils/                请求封装、会话与登录、格式化
   config.js             接口地址与版本
 server/                 Node.js API（零外部依赖：node:http + node:sqlite）
-  src/                  路由、鉴权、校验、微信登录
+  src/                  路由、鉴权、校验、微信登录、运营后台
   test/                 接口测试（node:test）
+ops/                    运营控制台（原生 JS，无构建，由 API 同源提供 /ops）
 test/client/            小程序页面逻辑测试（自建 wx / Page 桩）
 scripts/                小程序静态校验、离线布局预览
 docs/                   验收记录、布局截图
@@ -46,6 +47,8 @@ npm run worker       # 只跑后台扫描（提醒到点、订单时限、内容
 | `PORT` / `HOST` | 否 | 默认 `8787` / `127.0.0.1` |
 | `DATA_DIR` | 否 | SQLite 与头像目录，默认 `server/data`（已 gitignore） |
 | `SWEEP_INTERVAL_MS` | 否 | 后台扫描节拍，默认 `60000`；低于 1000 按 1000 处理。详见 `docs/运维-提醒调度.md` |
+| `OPS_BOOTSTRAP_LOGIN` / `OPS_BOOTSTRAP_PASSWORD` / `OPS_BOOTSTRAP_NAME` | 否 | 首次启动且无运营账号时创建的管理员；建过一次即不再生效 |
+| `OPS_SENSITIVE_ACCESS` | 否 | `1`/`true` 才开放健康摘要、订单详细地址调阅。默认关闭，未开启时调阅返回 `OPS_NOT_OPEN` |
 
 本地没有小程序凭据时：
 
@@ -55,6 +58,22 @@ AUTH_MODE=mock ALLOW_MOCK_AUTH=1 npm run dev
 
 此时 `POST /api/auth/login` 用 `code` 派生稳定的 openid，仅用于开发者工具联调。
 `AUTH_MODE=wx` 且未配置凭据时，登录接口返回 `503 WX_NOT_CONFIGURED` 并说明缺哪两个变量。
+
+### 运营后台
+
+运营用独立 Web 控制台，与小程序共用同一个 API 进程，不占小程序页面、不进小程序包：
+
+```bash
+DATA_DIR=.tmp/ops AUTH_MODE=mock ALLOW_MOCK_AUTH=1 \
+OPS_BOOTSTRAP_LOGIN=linke OPS_BOOTSTRAP_PASSWORD='换成你的密码' OPS_BOOTSTRAP_NAME=林可 \
+OPS_SENSITIVE_ACCESS=1 npm run dev
+# 打开 http://127.0.0.1:8787/ops
+```
+
+- 引导账号只在运营表为空时创建一次；之后加人走 `createStaffAccount`（管理员可查账号列表与角色）。
+- 未开 `OPS_SENSITIVE_ACCESS` 时，健康摘要与详细地址调阅一律拒绝，其余功能不受影响。
+- 处置后当事人只看到结论与处理人，看不到举报人；每次调阅（含拒绝）都进审计。
+- 验收口径见 `docs/验收-DEV09.md`。
 
 ### 打开小程序
 
