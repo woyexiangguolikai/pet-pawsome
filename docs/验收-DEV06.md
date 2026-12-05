@@ -118,7 +118,7 @@
 |---|---|---|
 | 个人主页信用卡 | `docs/screenshots/21-profile-credit.png` | `scrollWidth=375`，三项指标同行、星级与日期不重叠、末行可达 |
 | 评价页点星 | `docs/screenshots/22-review-stars.png` | 三个维度星级同排，4/5 星与未选态可辨，标签与提交按钮完整 |
-| 布局报告 | `docs/screenshots/layout-report-dev05-r1.json`（#6 两页并入同一轮报告） | 见文件内 `21/22` 条目 |
+| 布局报告 | `docs/screenshots/layout-report-dev06-r1.json` | 见文件内 `21/22` 条目；联验轮次的合并报告为 `layout-report-joint.json` |
 
 ### 8.4 时限任务对照（如实标注）
 
