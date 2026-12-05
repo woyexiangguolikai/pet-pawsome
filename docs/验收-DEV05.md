@@ -76,7 +76,7 @@
 
 - 联验分支：`verify/dev05-06-joint`（`feat/dev06-fulfillment` 合入本分支，**仅用于验证，不提 PR、不合并**）
 - 合并预演：`app.js`、`app.json`、`request-detail/index.wxml` 自动合并；仅 `request-detail/index.js` 冲突 1 处（`openOrder` 与 `openChat` 相邻），保留两者即解
-- 联验用例：`server/test/acceptance/dev0506-joint.test.js`（J01–J05），在联验分支上 5/5 通过
+- 联验用例：`server/test/acceptance/dev0506-joint.test.js`（J01–J06），在联验分支上 6/6 通过
 
 | ID | 联验点 | 结果 |
 |---|---|---|
@@ -86,7 +86,9 @@
 | J04 | 拒绝取消、完成异议后会话恢复可发送（状态未变） | 通过 |
 | J05 | 终态 30 天后会话 410、地址 `ADDRESS_CLOSED`、评价 `REVIEW_EXPIRED` 三者一致 | 通过 |
 
-联验分支全量：`npm test` 178 / 178，`npm run check` 通过（页面 17 · 文件 68）。
+联验分支全量：`npm test` 200 / 200，`npm run check` 通过（页面 18 · 文件 72）。
+
+R1 之后复跑（2026-12-05）：新增 J06（拉黑跨单），6/6；全量 200/200。明细见 `docs/验收-DEV0506-联验.md`。
 
 ## 八、R1 返修（2026-12-05）
 

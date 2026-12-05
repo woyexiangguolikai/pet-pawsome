@@ -77,8 +77,8 @@
 
 - 联验分支：`verify/dev05-06-joint`（本分支合入 `feat/dev05-order-session`，仅用于验证，不提 PR、不合并）
 - 合并预演：仅 `miniprogram/pages/request-detail/index.js` 冲突 1 处（`openOrder` 与 `openChat` 相邻），保留两者即解；其余文件自动合并
-- 联验用例 `server/test/acceptance/dev0506-joint.test.js` 在联验分支 5/5 通过：取消待同意不收紧 → 同意后会话只读 + 地址 `ADDRESS_CLOSED`；完成 + 健康摘要 24 小时；未中选者全程拒绝；30 天归档与评价到期一致
-- 联验分支全量：`npm test` 178 / 178，`npm run check` 通过（页面 17 · 文件 68）
+- 联验用例 `server/test/acceptance/dev0506-joint.test.js` 在联验分支 6/6 通过：取消待同意不收紧 → 同意后会话只读 + 地址 `ADDRESS_CLOSED`；完成 + 健康摘要 24 小时；未中选者全程拒绝；30 天归档与评价到期一致
+- 联验分支全量：`npm test` 200 / 200，`npm run check` 通过（页面 18 · 文件 72）；R1 之后新增 J06（拉黑跨单），6/6。明细见 `docs/验收-DEV0506-联验.md`
 
 结论：#6 写入的 `status` 与 `terminal_at` 能被 #5 的会话/地址判定正确读取，两条链路对「终态」的理解一致。
 
