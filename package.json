@@ -11,7 +11,7 @@
     "start": "node --no-warnings --env-file-if-exists=server/.env server/index.js",
     "worker": "node --no-warnings --env-file-if-exists=server/.env server/worker.js",
     "worker:once": "node --no-warnings --env-file-if-exists=server/.env server/worker.js --once",
-    "test": "node --no-warnings --test \"server/test/**/*.test.js\" \"test/client/**/*.test.js\"",
+    "test": "node --no-warnings --test \"server/test/**/*.test.js\" \"test/client/**/*.test.js\" \"test/deploy/**/*.test.js\"",
     "check": "node scripts/check-miniprogram.js",
     "verify": "npm run check && npm test",
     "preview": "node scripts/preview/build.js",

@@ -1,0 +1,41 @@
+[Unit]
+Description=Pet Pawsome sweep worker (staging, optional)
+Documentation=file:/srv/pet-pawsome/app/docs/RELEASE-staging-runbook.md
+After=pet-pawsome.service
+# 默认不启用：API 进程自带同节拍的扫描（server/index.js 的 createScheduler）。
+# 只有在你希望调度独立于 API 重启时才启用本 unit，并接受「两条节拍并存」：
+# 扫描任务按认领与条件更新执行，重复扫描不会重复触达，但会多一次空转。
+
+[Service]
+Type=simple
+User=pet
+Group=pawsome
+WorkingDirectory=/srv/pet-pawsome/app
+EnvironmentFile=/etc/pet-pawsome/staging.env
+ExecStart=/usr/bin/node server/worker.js
+
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+KillSignal=SIGTERM
+
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+ReadWritePaths=/srv/pet-pawsome/data
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pet-pawsome-worker
+
+[Install]
+WantedBy=multi-user.target
