@@ -49,8 +49,11 @@ sqlite3 "$DATA_DIR/app.db" "VACUUM INTO '$OUT/app.db'"
 # 2) 上传文件（头像、帖子图）
 tar -C "$DATA_DIR" -czf "$OUT/uploads.tgz" uploads
 
+# 2b) 地址密钥（存在时必须一并备份；权限保持 0600）
+[ -f "$DATA_DIR/.address-key" ] && install -m 0600 "$DATA_DIR/.address-key" "$OUT/.address-key"
+
 # 3) 清单与校验
-sha256sum "$OUT/app.db" "$OUT/uploads.tgz" > "$OUT/SHA256SUMS"
+sha256sum "$OUT/app.db" "$OUT/uploads.tgz" $( [ -f "$OUT/.address-key" ] && echo "$OUT/.address-key" ) > "$OUT/SHA256SUMS"
 sqlite3 "$OUT/app.db" "PRAGMA integrity_check; PRAGMA user_version;"
 ```
 
@@ -60,7 +63,15 @@ sqlite3 "$OUT/app.db" "PRAGMA integrity_check; PRAGMA user_version;"
 node -e "const{DatabaseSync}=require('node:sqlite');const db=new DatabaseSync(process.argv[1]);db.exec(\"VACUUM INTO '\"+process.argv[2]+\"'\");db.close()" "$DATA_DIR/app.db" "$OUT/app.db"
 ```
 
+地址加密密钥：未设置 `ADDRESS_KEY` 时，密钥在 `$DATA_DIR/.address-key`（0600）。它**必须**与库和 uploads 一起备份——
+少了它，还原后 `requests.address_sealed` 全部解不开，接口返回空地址。若用环境变量提供密钥，则该变量不在备份里，
+要单独保管。
+
 保留建议：每日一份、保留 14 天、每周一份异地保留 8 周；备份文件只给运维读。恢复演练每月一次，用本手册第 6 节的清单。
+
+**脚本版本（推荐）**：`node scripts/ops/backup.js` 一次完成快照、uploads、地址密钥、manifest 与保留清理，支持
+`--dry-run` 与 `--json`；由 `pet-pawsome-backup.timer` 每日触发。参数、路径检查与失败保护见 `deploy/README.md`
+与 `docs/验收-DEV11.md`。上面的手工命令只在脚本不可用时使用。
 
 ## 4. 还原
 
@@ -71,6 +82,8 @@ mkdir -p "$DATA_DIR"
 
 cp "$OUT/app.db" "$DATA_DIR/app.db"
 tar -C "$DATA_DIR" -xzf "$OUT/uploads.tgz"
+# 地址密钥：与备份同批还原，权限 0600；缺了它历史地址读不出来
+install -m 0600 -o pet -g pet "$OUT/.address-key" "$DATA_DIR/.address-key"
 
 chown -R pet:pawsome "$DATA_DIR"
 systemctl start pet-pawsome

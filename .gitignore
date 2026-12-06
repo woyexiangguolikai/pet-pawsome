@@ -4,6 +4,8 @@ node_modules/
 # 运行期数据与上传文件（本地开发用）
 server/data/
 server/.env
+# Server/app credentials and environment inventory
+数智星链.txt
 
 # 原型截图（60MB，仅本地保留；验收索引引用其相对路径）
 output/prototype/shots/

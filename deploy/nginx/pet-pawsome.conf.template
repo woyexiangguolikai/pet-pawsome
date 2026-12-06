@@ -1,0 +1,88 @@
+# Pet Pawsome · staging 反代模板
+#
+# 这是模板，不含证书与私钥，也不含真实域名。落盘前替换两处占位符：
+#   __DOMAIN__           站点域名（例如 staging.example.com）
+#   __CERT_FULLCHAIN__   fullchain.pem 的绝对路径
+#   __CERT_KEY__         privkey.pem 的绝对路径
+#
+# 证书由运维在主机上签发与续期（certbot 或内部 CA），本仓库不保存任何证书材料。
+# 校验语法：nginx -t -c /etc/nginx/nginx.conf
+
+upstream pet_pawsome_api {
+    # 只监听环回：Node 直接对外是不可接受的，TLS 必须在这一层终止
+    server 127.0.0.1:8787;
+    keepalive 32;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name __DOMAIN__;
+
+    # 续期用的 HTTP-01 校验路径，其余一律跳 HTTPS
+    location /.well-known/acme-challenge/ {
+        root /var/www/acme;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name __DOMAIN__;
+
+    ssl_certificate     __CERT_FULLCHAIN__;
+    ssl_certificate_key __CERT_KEY__;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache   shared:pet_pawsome_tls:10m;
+    ssl_session_timeout 1d;
+
+    server_tokens off;
+
+    # 头像上限 2 MB（MAX_AVATAR_BYTES），留一点 JSON 信封余量
+    client_max_body_size 3m;
+    client_body_timeout 20s;
+    keepalive_timeout 65s;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+    add_header X-Frame-Options "DENY" always;
+
+    access_log /var/log/nginx/pet-pawsome.access.log;
+    error_log  /var/log/nginx/pet-pawsome.error.log warn;
+
+    # 请求体只允许 JSON 与图片；上传走同一入口，由服务端再校验类型与体积
+    location / {
+        proxy_pass http://pet_pawsome_api;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        # 健康检查与扫描节拍都在 Node 内，反代超时略高于服务端 requestTimeoutMs(8s)
+        proxy_connect_timeout 5s;
+        proxy_send_timeout    15s;
+        proxy_read_timeout    15s;
+
+        # 业务响应不缓存：评价、工单、会话都按人鉴权
+        proxy_buffering off;
+    }
+
+    # 健康检查不对外暴露细节，只给本机监控探针
+    location = /health {
+        allow 127.0.0.1;
+        allow ::1;
+        deny all;
+        proxy_pass http://pet_pawsome_api;
+        proxy_set_header Host $host;
+        access_log off;
+    }
+}

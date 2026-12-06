@@ -1,0 +1,4 @@
+# 部署资产必须是 LF：systemd 会把行尾的 \r 当成值的一部分，
+# 导致 ExecStart 找不到可执行文件；nginx 同样按字节解析 conf。
+deploy/** text eol=lf
+scripts/ops/** text eol=lf

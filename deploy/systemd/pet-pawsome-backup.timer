@@ -1,0 +1,13 @@
+[Unit]
+Description=Daily backup for Pet Pawsome staging
+
+[Timer]
+# 每天 03:20（服务器本地时区），随机延迟 5 分钟，避开整点批处理
+OnCalendar=*-*-* 03:20:00
+RandomizedDelaySec=300
+# 关机错过的一次，开机后补跑一次；脚本本身重复执行是安全的（每次生成独立快照）
+Persistent=true
+Unit=pet-pawsome-backup.service
+
+[Install]
+WantedBy=timers.target

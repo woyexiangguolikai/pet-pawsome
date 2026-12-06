@@ -1,0 +1,555 @@
+{
+  "at": "2026-12-06T10:26:28.954Z",
+  "node": "v22.23.4",
+  "platform": "win32 10.0.26300",
+  "scope": "合成数据 · 临时目录 · 本机回环 · 不触网 · 不含真实凭据与服务器地址",
+  "seed": {
+    "checks": {
+      "healthWrite": 200,
+      "avatar": 200,
+      "request": 201,
+      "select": 200
+    },
+    "tables": {
+      "account_deletions": 0,
+      "analytics_events": 7,
+      "blocks": 0,
+      "care_grants": 0,
+      "content_items": 0,
+      "drafts": 0,
+      "follows": 0,
+      "moderation_jobs": 0,
+      "notification_deliveries": 0,
+      "notification_outbox": 1,
+      "notifications": 2,
+      "ops_access_log": 0,
+      "ops_audit": 0,
+      "ops_audit_log": 0,
+      "ops_case_events": 0,
+      "ops_cases": 0,
+      "ops_decisions": 0,
+      "ops_members": 0,
+      "ops_staff": 0,
+      "ops_tickets": 0,
+      "order_address_shares": 0,
+      "order_events": 0,
+      "order_flows": 0,
+      "order_messages": 0,
+      "order_reviews": 0,
+      "order_sessions": 0,
+      "orders": 0,
+      "pet_health": 1,
+      "pet_meds": 0,
+      "pet_post_refs": 0,
+      "pets": 1,
+      "post_favorites": 0,
+      "post_likes": 0,
+      "post_meta": 0,
+      "profile_versions": 0,
+      "reminder_tasks": 4,
+      "reports": 0,
+      "request_apps": 1,
+      "request_events": 3,
+      "requests": 1,
+      "review_appeals": 0,
+      "rule_items": 15,
+      "rule_versions": 3,
+      "safety_orders": 0,
+      "safety_tickets": 0,
+      "sanctions": 0,
+      "sessions": 2,
+      "subscription_grants": 0,
+      "topics": 5,
+      "users": 2
+    },
+    "addressKey": "generated",
+    "uploads": 1
+  },
+  "dryRun": {
+    "plan": {
+      "name": "20261206T182629",
+      "dir": "<backup>\\20261206T182629",
+      "source": {
+        "dataDir": "<data>",
+        "uploads": 1,
+        "addressKey": "included"
+      }
+    },
+    "retention": {
+      "keepDaily": 14,
+      "keepWeekly": 8,
+      "keep": [],
+      "remove": []
+    },
+    "backupDirCreated": false
+  },
+  "backup": {
+    "name": "20261206T182629-base",
+    "dbBytes": 602112,
+    "uploads": {
+      "files": 1,
+      "bytes": 70
+    },
+    "addressKey": "included",
+    "files": 3,
+    "integrity": "ok",
+    "userVersion": 1,
+    "tables": {
+      "account_deletions": 0,
+      "analytics_events": 7,
+      "blocks": 0,
+      "care_grants": 0,
+      "content_items": 0,
+      "drafts": 0,
+      "follows": 0,
+      "moderation_jobs": 0,
+      "notification_deliveries": 0,
+      "notification_outbox": 1,
+      "notifications": 2,
+      "ops_access_log": 0,
+      "ops_audit": 0,
+      "ops_audit_log": 0,
+      "ops_case_events": 0,
+      "ops_cases": 0,
+      "ops_decisions": 0,
+      "ops_members": 0,
+      "ops_staff": 0,
+      "ops_tickets": 0,
+      "order_address_shares": 0,
+      "order_events": 0,
+      "order_flows": 0,
+      "order_messages": 0,
+      "order_reviews": 0,
+      "order_sessions": 0,
+      "orders": 0,
+      "pet_health": 1,
+      "pet_meds": 0,
+      "pet_post_refs": 0,
+      "pets": 1,
+      "post_favorites": 0,
+      "post_likes": 0,
+      "post_meta": 0,
+      "profile_versions": 0,
+      "reminder_tasks": 4,
+      "reports": 0,
+      "request_apps": 1,
+      "request_events": 3,
+      "requests": 1,
+      "review_appeals": 0,
+      "rule_items": 15,
+      "rule_versions": 3,
+      "safety_orders": 0,
+      "safety_tickets": 0,
+      "sanctions": 0,
+      "sessions": 2,
+      "subscription_grants": 0,
+      "topics": 5,
+      "users": 2
+    },
+    "sumsLines": 4,
+    "sumsOk": true
+  },
+  "failure": {
+    "error": {
+      "code": "BACKUP_FAILED",
+      "message": "注入故障：快照后中断（BACKUP_FAULT=after-snapshot）"
+    },
+    "existingKept": true,
+    "partials": [],
+    "countBefore": 1,
+    "countAfter": 1
+  },
+  "retention": {
+    "historical": [
+      "20261101T032000",
+      "20261102T032000",
+      "20261103T032000",
+      "20261104T032000",
+      "20261105T032000",
+      "20261120T032000"
+    ],
+    "dryRunRemove": [
+      "20261101T032000",
+      "20261102T032000",
+      "20261103T032000",
+      "20261104T032000",
+      "20261105T032000"
+    ],
+    "realRemoved": [
+      "20261101T032000",
+      "20261102T032000",
+      "20261103T032000",
+      "20261104T032000",
+      "20261105T032000"
+    ],
+    "left": [
+      "20261120T032000",
+      "20261206T182629-base",
+      "20261206T182629-keep",
+      "manual-copy",
+      "notes.txt"
+    ],
+    "interferenceKept": {
+      "manualCopy": true,
+      "notes": true,
+      "symlink": "skipped"
+    },
+    "keepDaily": 2,
+    "keepWeekly": 1
+  },
+  "restore": {
+    "health": {
+      "status": 200,
+      "ok": true,
+      "schemaVersion": 1
+    },
+    "me": {
+      "status": 200
+    },
+    "healthText": "鸡肉过敏（合成）",
+    "address": "南宁市青秀区凤岭南路 12 号 3 栋 501（合成）",
+    "avatar": {
+      "status": 200,
+      "sha256Match": true
+    },
+    "tables": {
+      "account_deletions": 0,
+      "analytics_events": 7,
+      "blocks": 0,
+      "care_grants": 0,
+      "content_items": 0,
+      "drafts": 0,
+      "follows": 0,
+      "moderation_jobs": 0,
+      "notification_deliveries": 0,
+      "notification_outbox": 1,
+      "notifications": 2,
+      "ops_access_log": 0,
+      "ops_audit": 0,
+      "ops_audit_log": 0,
+      "ops_case_events": 0,
+      "ops_cases": 0,
+      "ops_decisions": 0,
+      "ops_members": 0,
+      "ops_staff": 0,
+      "ops_tickets": 0,
+      "order_address_shares": 0,
+      "order_events": 0,
+      "order_flows": 0,
+      "order_messages": 0,
+      "order_reviews": 0,
+      "order_sessions": 0,
+      "orders": 0,
+      "pet_health": 1,
+      "pet_meds": 0,
+      "pet_post_refs": 0,
+      "pets": 1,
+      "post_favorites": 0,
+      "post_likes": 0,
+      "post_meta": 0,
+      "profile_versions": 0,
+      "reminder_tasks": 4,
+      "reports": 0,
+      "request_apps": 1,
+      "request_events": 3,
+      "requests": 1,
+      "review_appeals": 0,
+      "rule_items": 15,
+      "rule_versions": 3,
+      "safety_orders": 0,
+      "safety_tickets": 0,
+      "sanctions": 0,
+      "sessions": 2,
+      "subscription_grants": 0,
+      "topics": 5,
+      "users": 2
+    },
+    "integrity": "ok"
+  },
+  "negative": {
+    "scenario": "只还原 app.db + uploads，不还原 .address-key",
+    "status": 200,
+    "address": "",
+    "addressReadable": false,
+    "keyRegenerated": true
+  },
+  "healthcheck": {
+    "ok": true,
+    "status": 200,
+    "checks": [
+      {
+        "name": "status-200",
+        "pass": true,
+        "detail": "HTTP 200"
+      },
+      {
+        "name": "body.ok",
+        "pass": true,
+        "detail": "ok=true"
+      },
+      {
+        "name": "schema-version",
+        "pass": true,
+        "detail": "期望 1，实际 1"
+      }
+    ],
+    "deadPort": {
+      "ok": false,
+      "error": {
+        "code": "UNREACHABLE",
+        "message": "无法连接"
+      }
+    },
+    "remoteRefused": true
+  },
+  "checks": [
+    {
+      "name": "种子数据写入成功",
+      "expected": "请求 201/200",
+      "actual": "{\"healthWrite\":200,\"avatar\":200,\"request\":201,\"select\":200}",
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "发布时地址可读",
+      "expected": "南宁市青秀区凤岭南路 12 号 3 栋 501（合成）",
+      "actual": "南宁市青秀区凤岭南路 12 号 3 栋 501（合成）",
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "dry-run 不创建备份目录",
+      "expected": false,
+      "actual": false,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "dry-run 报出地址密钥状态",
+      "expected": "included",
+      "actual": "included",
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "快照含地址密钥",
+      "expected": "included",
+      "actual": "included",
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "快照完整性 ok",
+      "expected": "ok",
+      "actual": "ok",
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "SHA256SUMS 全部匹配",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "uploads 已入备份",
+      "expected": 1,
+      "actual": 1,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "行数与源库一致",
+      "expected": "{\"account_deletions\":0,\"analytics_events\":7,\"blocks\":0,\"care_grants\":0,\"content_items\":0,\"drafts\":0,\"follows\":0,\"moderation_jobs\":0,\"notification_deliveries\":0,\"notification_outbox\":1,\"notifications\":2,\"ops_access_log\":0,\"ops_audit\":0,\"ops_audit_log\":0,\"ops_case_events\":0,\"ops_cases\":0,\"ops_decisions\":0,\"ops_members\":0,\"ops_staff\":0,\"ops_tickets\":0,\"order_address_shares\":0,\"order_events\":0,\"order_flows\":0,\"order_messages\":0,\"order_reviews\":0,\"order_sessions\":0,\"orders\":0,\"pet_health\":1,\"pet_meds\":0,\"pet_post_refs\":0,\"pets\":1,\"post_favorites\":0,\"post_likes\":0,\"post_meta\":0,\"profile_versions\":0,\"reminder_tasks\":4,\"reports\":0,\"request_apps\":1,\"request_events\":3,\"requests\":1,\"review_appeals\":0,\"rule_items\":15,\"rule_versions\":3,\"safety_orders\":0,\"safety_tickets\":0,\"sanctions\":0,\"sessions\":2,\"subscription_grants\":0,\"topics\":5,\"users\":2}",
+      "actual": "{\"account_deletions\":0,\"analytics_events\":7,\"blocks\":0,\"care_grants\":0,\"content_items\":0,\"drafts\":0,\"follows\":0,\"moderation_jobs\":0,\"notification_deliveries\":0,\"notification_outbox\":1,\"notifications\":2,\"ops_access_log\":0,\"ops_audit\":0,\"ops_audit_log\":0,\"ops_case_events\":0,\"ops_cases\":0,\"ops_decisions\":0,\"ops_members\":0,\"ops_staff\":0,\"ops_tickets\":0,\"order_address_shares\":0,\"order_events\":0,\"order_flows\":0,\"order_messages\":0,\"order_reviews\":0,\"order_sessions\":0,\"orders\":0,\"pet_health\":1,\"pet_meds\":0,\"pet_post_refs\":0,\"pets\":1,\"post_favorites\":0,\"post_likes\":0,\"post_meta\":0,\"profile_versions\":0,\"reminder_tasks\":4,\"reports\":0,\"request_apps\":1,\"request_events\":3,\"requests\":1,\"review_appeals\":0,\"rule_items\":15,\"rule_versions\":3,\"safety_orders\":0,\"safety_tickets\":0,\"sanctions\":0,\"sessions\":2,\"subscription_grants\":0,\"topics\":5,\"users\":2}",
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "注入故障后报错",
+      "expected": "BACKUP_FAILED",
+      "actual": "BACKUP_FAILED",
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "失败不删除已有备份",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "失败不留 partial 目录",
+      "expected": 0,
+      "actual": 0,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "保留策略算出了待删集合",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "dry-run 不实际删除",
+      "expected": 6,
+      "actual": 6,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "非时间戳目录不动",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "普通文件不动",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "符号链接不跟随不删除",
+      "expected": "skipped",
+      "actual": "skipped",
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "还原后 /health 200",
+      "expected": 200,
+      "actual": 200,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "还原后登录态可用",
+      "expected": 200,
+      "actual": 200,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "还原后健康原文一致",
+      "expected": "鸡肉过敏（合成）",
+      "actual": "鸡肉过敏（合成）",
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "还原后地址可解密",
+      "expected": "南宁市青秀区凤岭南路 12 号 3 栋 501（合成）",
+      "actual": "南宁市青秀区凤岭南路 12 号 3 栋 501（合成）",
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "还原后图片字节一致",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "还原后行数与备份一致",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "还原后完整性 ok",
+      "expected": "ok",
+      "actual": "ok",
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "缺密钥时地址读不出（反例成立）",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "探针判定健康实例为 ok",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "探针判定不可达为非 ok",
+      "expected": false,
+      "actual": false,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "默认拒绝非环回探针",
+      "expected": true,
+      "actual": true,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "拒绝写入数据目录内部",
+      "expected": "UNSAFE_PATH",
+      "actual": "UNSAFE_PATH",
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "拒绝备份目录包含数据目录",
+      "expected": "UNSAFE_PATH",
+      "actual": "UNSAFE_PATH",
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "拒绝家目录与仓库根",
+      "expected": 2,
+      "actual": 2,
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "拒绝保留 0 份",
+      "expected": "RETENTION_INVALID",
+      "actual": "RETENTION_INVALID",
+      "pass": true,
+      "note": null
+    }
+  ],
+  "pass": true,
+  "unsafePaths": [
+    {
+      "case": "备份目录在数据目录内",
+      "code": "UNSAFE_PATH",
+      "message": "备份目录不能位于数据目录内：<data>\\backup ⊂ <data>"
+    },
+    {
+      "case": "备份目录包含数据目录",
+      "code": "UNSAFE_PATH",
+      "message": "备份目录不能包含数据目录：<data> ⊂ <tmp>（保留清理会删到数据）"
+    },
+    {
+      "case": "备份目录是家目录",
+      "code": "UNSAFE_PATH",
+      "message": "备份目录不能包含数据目录：<data> ⊂ <home>（保留清理会删到数据）"
+    },
+    {
+      "case": "备份目录是仓库根",
+      "code": "UNSAFE_PATH",
+      "message": "备份目录不能是家目录或仓库根：<repo>"
+    }
+  ],
+  "keepZero": "RETENTION_INVALID"
+}

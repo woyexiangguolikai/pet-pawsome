@@ -21,8 +21,9 @@ server/                 Node.js API（零外部依赖：node:http + node:sqlite�
   test/                 接口测试（node:test）
 ops/                    运营控制台（原生 JS，无构建，由 API 同源提供 /ops）
 test/client/            小程序页面逻辑测试（自建 wx / Page 桩）
-scripts/                小程序静态校验、离线布局预览
-docs/                   验收记录、布局截图、性能与脱敏报告
+scripts/                小程序静态校验、离线布局预览、运维脚本（ops/）
+deploy/                 staging 部署资产：systemd unit、nginx 模板、无值 env 示例
+docs/                   验收记录、布局截图、性能、脱敏与备份演练报告
 output/prototype/       冻结的原型（只读，不参与构建）
 ```
 
@@ -104,6 +105,9 @@ node scripts/bench/dev10-bench.js      # 接口性能基准（p50/p95/p99，默�
 node scripts/audit/dev10-redaction.js  # 脱敏自检：日志/审计/事件表的哨兵值扫描
 node scripts/preflight/backup-restore.js  # 备份/还原演练：合成数据、临时目录、10 项校验
 node scripts/preflight/inventory.js       # 适配器与配置盘点：实现缺失与配置缺失分开记
+node scripts/ops/backup.js --dry-run      # 备份计划：只打印，不写盘
+node scripts/ops/healthcheck.js           # 健康探针：默认只探环回，非 200 即退出码 1
+node scripts/ops/dev11-drill.js           # 备份/保留/失败保护/还原演练（合成数据）
 ```
 
 390px 预览：`PREVIEW_WIDTH=390 PREVIEW_SUFFIX=-390 PREVIEW_REPORT=layout-report-dev10-390.json node scripts/preview/shoot.js`。
@@ -118,6 +122,19 @@ node scripts/preflight/inventory.js       # 适配器与配置盘点：实现缺
 - 证据：`docs/evidence/release-preflight-backup-restore.json`、`release-preflight-inventory.json`
 
 本地演练只证明「同一套代码在合成数据上可备份、可还原、可校验」，不代表 staging 已部署。
+
+## 部署资产
+
+`deploy/` 是可审阅的部署资产，不含域名、证书、凭据与服务器地址：
+
+- `systemd/`：API、可选 worker、备份 oneshot 与每日 timer；变量只从 `/etc/pet-pawsome/staging.env` 读入
+- `nginx/`：HTTPS 反代模板，三处占位符待运维替换
+- `env/staging.env.example`：21 个键全空值
+- 安装与验证步骤见 `deploy/README.md`；备份、还原、回滚口径见 `docs/RELEASE-staging-runbook.md`
+- 验收与未测项见 `docs/验收-DEV11.md`
+
+备份必须用 `VACUUM INTO` 做一致性快照，并连同 `uploads/` 与 `DATA_DIR/.address-key` 一起备份——
+少了地址密钥，还原后历史地址全部解不出来。
 
 ## 已实现（#1）
 

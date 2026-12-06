@@ -1,0 +1,44 @@
+[Unit]
+Description=Pet Pawsome API (staging)
+Documentation=file:/srv/pet-pawsome/app/docs/RELEASE-staging-runbook.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pet
+Group=pawsome
+WorkingDirectory=/srv/pet-pawsome/app
+
+# 变量只从 0600 的环境文件读入，不写进 unit：
+# unit 会进 git 与被 `systemctl cat` 看到，环境文件只在主机上。
+EnvironmentFile=/etc/pet-pawsome/staging.env
+ExecStart=/usr/bin/node server/index.js
+
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+KillSignal=SIGTERM
+
+# 加固：只允许写数据目录，其余文件系统只读
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+ReadWritePaths=/srv/pet-pawsome/data
+
+# 日志只走 journald：不在主机上留第二份副本，便于统一采集与脱敏审计
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pet-pawsome
+
+[Install]
+WantedBy=multi-user.target

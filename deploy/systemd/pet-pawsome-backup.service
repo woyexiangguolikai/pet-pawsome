@@ -1,0 +1,34 @@
+[Unit]
+Description=Pet Pawsome backup (staging)
+Documentation=file:/srv/pet-pawsome/app/docs/RELEASE-staging-runbook.md
+After=pet-pawsome.service
+
+[Service]
+Type=oneshot
+User=pet
+Group=pawsome
+WorkingDirectory=/srv/pet-pawsome/app
+EnvironmentFile=/etc/pet-pawsome/staging.env
+
+# 只跑备份脚本：一致性快照 + uploads + 地址密钥 + manifest，失败时不删旧备份。
+# 备份目录与数据目录分开挂载；脚本拒绝写入数据目录内部。
+ExecStart=/usr/bin/node scripts/ops/backup.js
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/srv/pet-pawsome/data /backup/pet-pawsome
+
+# 备份要读全库，但不应和在线请求抢 CPU / IO
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=15min
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=pet-pawsome-backup
