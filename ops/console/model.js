@@ -24,6 +24,9 @@
     CASE_NOT_ASSIGNED: '请先认领工单再调阅',
     CASE_ASSIGNED: '该工单已由他人认领，需管理员改派',
     CASE_DECIDED: '该工单已有处置结论',
+    NO_CARE_LINK: '本工单不涉及照护核实，健康资料不可调阅',
+    CARE_LINK_MISSING: '工单对应的订单不存在，无法确认照护关系',
+    CARE_NOT_STARTED: '订单尚未进入履约，无法确认照护核实需要',
     SUBJECT_MISMATCH: '工单与调阅对象不匹配',
     SCOPE_MISMATCH: '本工单事项与该订单无关',
     FIELD_UNKNOWN: '不支持的字段'

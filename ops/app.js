@@ -226,11 +226,24 @@
 
   function sensitiveHtml(data) {
     var pets = data.subjectPets || [];
-    var orderId = data.source && data.source.order ? data.source.order.orderId : '';
-    var items = pets.map(function (p) {
-      return '<div class="sensitive-row"><span>健康摘要 · <b>' + esc(p.name) + '</b></span>' +
-        '<button class="btn" data-field="health" data-pet="' + esc(p.id) + '">调阅</button></div>';
-    });
+    var order = data.source && data.source.order ? data.source.order : null;
+    var orderId = order ? order.orderId : '';
+    // 健康资料只在履约争议/异常单、且订单已进入照护时可调阅；宠物属于当事人不构成授权
+    var careOrderId = ['dispute', 'abnormal_order'].indexOf(data.case.kind) >= 0 &&
+      order && ['in_progress', 'completed'].indexOf(order.status) >= 0 ? order.orderId : '';
+    var items = [];
+    if (careOrderId && order.petId) {
+      items.push('<div class="sensitive-row"><span>健康摘要（仅过敏史）· <b>' +
+        esc(order.petName || '本单宠物') + '</b></span>' +
+        '<button class="btn" data-field="health" data-pet="' + esc(order.petId) + '" data-order="' + esc(careOrderId) + '">调阅</button></div>');
+      var rest = pets.filter(function (p) { return p.id !== order.petId; });
+      if (rest.length) {
+        items.push('<p class="hint">不在本单的宠物（' + rest.map(function (p) { return esc(p.name); }).join('、') +
+          '）不属照护核实范围，不可调阅。</p>');
+      }
+    } else if (pets.length) {
+      items.push('<p class="hint">本工单不涉及照护核实，健康资料不可调阅；举报与评价申诉一律不开放。</p>');
+    }
     if (orderId) {
       items.push('<div class="sensitive-row"><span>详细地址（模糊区域）</span>' +
         '<button class="btn" data-field="address" data-order="' + esc(orderId) + '">调阅</button></div>');
@@ -244,7 +257,7 @@
       '<h3 style="margin-top:16px">敏感字段</h3>' +
       '<div class="sensitive">' + (items.join('') || '<p class="hint">该工单没有可调阅的字段</p>') + '</div>' +
       '<div id="sensitive-out"></div>' +
-      '<p class="notice">调阅需先认领工单；每次读取与拒绝都会写入审计。</p>' +
+      '<p class="notice">调阅需先认领工单；健康资料只在履约争议/异常单中按本单宠物调阅。每次读取与拒绝都会写入审计。</p>' +
       '</div>';
   }
 
@@ -353,11 +366,13 @@
         btn.addEventListener('click', function () {
           var field = btn.getAttribute('data-field');
           var query = 'field=' + encodeURIComponent(field);
-          if (field === 'health') query += '&petId=' + encodeURIComponent(btn.getAttribute('data-pet'));
-          else query += '&orderId=' + encodeURIComponent(btn.getAttribute('data-order'));
+          if (btn.getAttribute('data-pet')) query += '&petId=' + encodeURIComponent(btn.getAttribute('data-pet'));
+          if (btn.getAttribute('data-order')) query += '&orderId=' + encodeURIComponent(btn.getAttribute('data-order'));
           api('GET', '/api/ops/cases/' + encodeURIComponent(c.id) + '/subject?' + query)
             .then(function (res) {
-              $('sensitive-out').innerHTML = '<p class="quote">' + esc(JSON.stringify(res.value)) + '</p>';
+              var body = '<p class="quote">' + esc(JSON.stringify(res.value)) + '</p>';
+              if (res.necessity) body += '<p class="hint">' + esc(res.necessity) + '</p>';
+              $('sensitive-out').innerHTML = body;
               toast('已调阅，已记审计');
             })
             .catch(function (err) {

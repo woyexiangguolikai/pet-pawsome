@@ -55,6 +55,12 @@ const ACTIONS = {
 
 const MONEY_FIELDS = ['amount', 'compensation', 'refund', '赔偿', '退款', '金额'];
 
+// 健康资料的可信关联条件：工单本身是订单的履约争议/异常单，且订单已进入实际照护
+const CARE_KINDS = ['dispute', 'abnormal_order'];
+const CARE_STATUSES = ['in_progress', 'completed'];
+// 照护核实只需过敏史，其余健康字段一律不下发
+const NECESSARY_HEALTH_FIELDS = ['allergyHistory'];
+
 // 运营身份标记表与 safety.js 共用：谁算运营只在这一处定义，两处执行都幂等
 const OPS_MEMBERS_DDL = `CREATE TABLE IF NOT EXISTS ops_members (
   user_id TEXT PRIMARY KEY,
@@ -515,6 +521,7 @@ function registerOps(router, deps) {
       priceCents: row.price_cents || 0,
       ownerId: row.owner_id,
       ownerName: staffName(row.owner_id),
+      petId: row.pet_id || '',
       petName: pet ? pet.name : ''
     };
   }
@@ -986,18 +993,34 @@ function registerOps(router, deps) {
       );
     }
     if (field === 'health') {
-      const pet = petId ? db.prepare('SELECT * FROM pets WHERE id = ?').get(petId) : null;
-      if (!pet || pet.owner_id !== subjectId) deny('SUBJECT_MISMATCH', '工单与调阅对象不匹配');
-      const health = db.prepare('SELECT allergy_history, next_vaccine_at, next_deworm_at FROM pet_health WHERE pet_id = ?').get(petId) || {};
+      // 健康资料只在「本工单确有照护核实需要，且能从服务端关联到具体订单与本单宠物」时放行。
+      // 宠物属于当事人、经办人已认领，都不构成授权：普通举报/评价申诉即使认领也不可查健康。
+      if (!CARE_KINDS.includes(caseRow.kind)) {
+        deny('NO_CARE_LINK', '本工单不涉及照护核实，健康资料不可调阅');
+      }
+      // 关联必须来自工单自身（ref_id 即订单），不能由调用方随便指定一单
+      if (!orderId || orderId !== caseRow.ref_id) {
+        deny('SCOPE_MISMATCH', '健康资料只能按本工单对应的订单调阅');
+      }
+      const care = db.prepare('SELECT * FROM requests WHERE id = ?').get(orderId);
+      if (!care) deny('CARE_LINK_MISSING', '工单对应的订单不存在，无法确认照护关系');
+      if (!CARE_STATUSES.includes(care.status)) {
+        deny('CARE_NOT_STARTED', '订单尚未进入履约，无法确认照护核实需要');
+      }
+      if (!petId || care.pet_id !== petId) deny('SUBJECT_MISMATCH', '该宠物不在本工单订单内');
+      const pet = db.prepare('SELECT * FROM pets WHERE id = ?').get(petId);
+      if (!pet || pet.deleted_at || pet.owner_id !== care.owner_id) {
+        deny('SUBJECT_MISMATCH', '工单与调阅对象不匹配');
+      }
+      // 必要字段只有过敏史：照护安全判定需要它，疫苗与驱虫日期与本次履约无关，不下发
+      const health = db.prepare('SELECT allergy_history FROM pet_health WHERE pet_id = ?').get(petId) || {};
       logAccess(staff, { caseId: caseRow.id, subjectType, subjectId: petId, field, purpose, result: 'allowed' });
       sendJson(ctx.res, 200, {
         field,
         petId,
-        value: {
-          allergyHistory: health.allergy_history || '',
-          nextVaccineAt: health.next_vaccine_at || '',
-          nextDewormAt: health.next_deworm_at || ''
-        },
+        fields: NECESSARY_HEALTH_FIELDS,
+        value: { allergyHistory: health.allergy_history || '' },
+        necessity: '仅过敏史随本单履约核实下发；疫苗、驱虫等其余健康字段不在调阅范围',
         purpose,
         auditLogged: true
       });

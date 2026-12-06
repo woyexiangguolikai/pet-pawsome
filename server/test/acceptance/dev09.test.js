@@ -226,32 +226,42 @@ test('D09-04 无工单不可调阅：直接查账号敏感字段被拒并写审�
   });
 });
 
-test('D09-05 工单授权：未认领拒绝，认领后按字段放行且逐次留痕', async () => {
+test('D09-05 工单授权：未认领拒绝，认领后按本单照护需要放行且逐次留痕', async () => {
   await withServer(async (ctx) => {
     const subject = await loginAs(ctx, 'xiaoman');
-    const reporter = await loginAs(ctx, 'ayou');
-    const pet = await newPet(ctx, subject.token);
-    const health = await api(ctx, 'PATCH', `/api/pets/${pet.id}/health`, {
+    const provider = await loginAs(ctx, 'ayou');
+    seedStaff(ctx, 'linke', 'reviewer', '林可');
+    const ops = await staffLogin(ctx, 'linke');
+
+    // 健康资料只在「工单确有照护核实需要」时放行，因此正例必须挂在已履约的订单争议上
+    const order = await confirmedOrder(ctx, subject.token, provider.token);
+    const health = await api(ctx, 'PATCH', `/api/pets/${order.petId}/health`, {
       token: subject.token,
       body: { allergyHistory: '鸡肉过敏', nextVaccineAt: '2026-12-20' }
     });
     assert.equal(health.status, 200, JSON.stringify(health.body));
+    await api(ctx, 'POST', `/api/orders/${order.id}/start`, { token: provider.token, body: {} });
 
-    seedStaff(ctx, 'linke', 'reviewer', '林可');
-    const ops = await staffLogin(ctx, 'linke');
-    const reportId = await report(ctx, reporter.token, { targetType: 'user', targetId: subject.user.id });
-    const caseRow = caseOf(ctx, 'report', reportId);
+    const made = await api(ctx, 'POST', '/api/ops/cases', {
+      token: ops.token,
+      body: { kind: 'dispute', orderId: order.id, note: '服务方称狗有护食行为，需核对照护注意事项' }
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const caseRow = made.body.case;
+    const healthUrl = `/api/ops/cases/${caseRow.id}/subject?field=health&petId=${order.petId}&orderId=${order.id}`;
 
-    const beforeClaim = await api(ctx, 'GET', `/api/ops/cases/${caseRow.id}/subject?field=health&petId=${pet.id}`, { token: ops.token });
+    const beforeClaim = await api(ctx, 'GET', healthUrl, { token: ops.token });
     assert.equal(beforeClaim.status, 403);
     assert.equal(beforeClaim.body.error.code, 'CASE_NOT_ASSIGNED');
 
     const assigned = await api(ctx, 'POST', `/api/ops/cases/${caseRow.id}/assign`, { token: ops.token, body: {} });
     assert.equal(assigned.status, 200);
 
-    const allowed = await api(ctx, 'GET', `/api/ops/cases/${caseRow.id}/subject?field=health&petId=${pet.id}`, { token: ops.token });
+    const allowed = await api(ctx, 'GET', healthUrl, { token: ops.token });
     assert.equal(allowed.status, 200, JSON.stringify(allowed.body));
     assert.equal(allowed.body.value.allergyHistory, '鸡肉过敏');
+    assert.deepEqual(allowed.body.fields, ['allergyHistory'], '只下发必要字段');
+    assert.equal(allowed.body.value.nextVaccineAt, undefined, '疫苗日期不属照护核实范围');
     assert.equal(allowed.body.auditLogged, true);
 
     const audit = await api(ctx, 'GET', '/api/ops/audit?tab=access&limit=10', { token: ops.token });
@@ -605,14 +615,17 @@ test('D09-13 首次部署引导：仅空库建管理员，重启不覆盖已有�
 test('D09-14 调阅一律先认领：管理员、他人、改派、结案逐项核对', async () => {
   await withServer(async (ctx) => {
     const subject = await loginAs(ctx, 'xiaoman');
-    const reporter = await loginAs(ctx, 'ayou');
-    const pet = await newPet(ctx, subject.token);
-    const otherPet = await newPet(ctx, reporter.token, '可乐');
+    const provider = await loginAs(ctx, 'ayou');
+    const order = await confirmedOrder(ctx, subject.token, provider.token);
+    const pet = { id: order.petId };
+    // 同一主人的另一只宠物：不在本单，用于范围核对
+    const otherPet = await newPet(ctx, subject.token, '可乐');
     const saved = await api(ctx, 'PATCH', `/api/pets/${pet.id}/health`, {
       token: subject.token,
       body: { allergyHistory: '鸡肉过敏', nextVaccineAt: '2026-12-20' }
     });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    await api(ctx, 'POST', `/api/orders/${order.id}/start`, { token: provider.token, body: {} });
 
     seedStaff(ctx, 'linke', 'admin', '林可');
     const shen = seedStaff(ctx, 'shenhe', 'reviewer', '沈禾');
@@ -621,9 +634,13 @@ test('D09-14 调阅一律先认领：管理员、他人、改派、结案逐项�
     const shenSession = await staffLogin(ctx, 'shenhe');
     const zhouSession = await staffLogin(ctx, 'zhoumu');
 
-    const reportId = await report(ctx, reporter.token, { targetType: 'user', targetId: subject.user.id });
-    const caseRow = caseOf(ctx, 'report', reportId);
-    const healthUrl = `/api/ops/cases/${caseRow.id}/subject?field=health&petId=${pet.id}`;
+    const made = await api(ctx, 'POST', '/api/ops/cases', {
+      token: admin.token,
+      body: { kind: 'dispute', orderId: order.id, note: '双方对遛狗时长与照护细节有分歧' }
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const caseRow = made.body.case;
+    const healthUrl = `/api/ops/cases/${caseRow.id}/subject?field=health&petId=${pet.id}&orderId=${order.id}`;
 
     // 1. 管理员未认领：角色不构成授权
     const asAdmin = await api(ctx, 'GET', healthUrl, { token: admin.token });
@@ -635,12 +652,13 @@ test('D09-14 调阅一律先认领：管理员、他人、改派、结案逐项�
     assert.equal(asReviewer.status, 403);
     assert.equal(asReviewer.body.error.code, 'CASE_NOT_ASSIGNED');
 
-    // 3. 沈禾认领后本人放行
+    // 3. 沈禾认领后本人放行（仅必要字段）
     const claim = await api(ctx, 'POST', `/api/ops/cases/${caseRow.id}/assign`, { token: shenSession.token, body: {} });
     assert.equal(claim.status, 200);
     const own = await api(ctx, 'GET', healthUrl, { token: shenSession.token });
     assert.equal(own.status, 200, JSON.stringify(own.body));
     assert.equal(own.body.value.allergyHistory, '鸡肉过敏');
+    assert.equal(own.body.value.nextVaccineAt, undefined);
 
     // 4. 他人认领：另一位审核员与管理员都不可读，审核员也不能抢
     for (const token of [zhouSession.token, admin.token]) {
@@ -665,12 +683,13 @@ test('D09-14 调阅一律先认领：管理员、他人、改派、结案逐项�
     const handed = await api(ctx, 'GET', healthUrl, { token: zhouSession.token });
     assert.equal(handed.status, 200);
 
-    // 6. 越范围：别人的宠物、与本工单无关的订单地址
-    const wrongPet = await api(ctx, 'GET', `/api/ops/cases/${caseRow.id}/subject?field=health&petId=${otherPet.id}`, { token: zhouSession.token });
+    // 6. 越范围：同主人但不在本单的宠物、与本工单无关的订单地址
+    const wrongPet = await api(ctx, 'GET', `/api/ops/cases/${caseRow.id}/subject?field=health&petId=${otherPet.id}&orderId=${order.id}`, { token: zhouSession.token });
     assert.equal(wrongPet.status, 403);
     assert.equal(wrongPet.body.error.code, 'SUBJECT_MISMATCH');
-    const order = await confirmedOrder(ctx, subject.token, reporter.token);
-    const wrongOrder = await api(ctx, 'GET', `/api/ops/cases/${caseRow.id}/subject?field=address&orderId=${order.id}`, { token: zhouSession.token });
+    assert.equal(wrongPet.body.value, undefined, '拒绝时不得返回任何字段值');
+    const another = await confirmedOrder(ctx, subject.token, provider.token, { petName: '豆豆' });
+    const wrongOrder = await api(ctx, 'GET', `/api/ops/cases/${caseRow.id}/subject?field=address&orderId=${another.id}`, { token: zhouSession.token });
     assert.equal(wrongOrder.status, 403);
     assert.equal(wrongOrder.body.error.code, 'SCOPE_MISMATCH');
     assert.equal(wrongOrder.body.value, undefined, '拒绝时不得返回任何字段值');
@@ -678,7 +697,7 @@ test('D09-14 调阅一律先认领：管理员、他人、改派、结案逐项�
     // 7. 结案后授权失效
     const resolved = await api(ctx, 'POST', `/api/ops/cases/${caseRow.id}/decision`, {
       token: zhouSession.token,
-      body: { action: 'warn_author', reason: '首次违规，先警告' }
+      body: { action: 'record_only', reason: '记录双方陈述，建议按原约定完成' }
     });
     assert.equal(resolved.status, 200, JSON.stringify(resolved.body));
     const afterClose = await api(ctx, 'GET', healthUrl, { token: zhouSession.token });
@@ -789,4 +808,130 @@ test('D09-15 同一工单并发处置：恰一次成功，结论与回执都不�
     await first.stop();
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
+});
+
+/* ------------------------------ R2：健康资料调阅范围 ------------------------------ */
+
+test('D09-16 健康资料只按本单照护需要放行：举报/申诉/未开始/非涉单宠物逐项拒绝', async () => {
+  await withServer(async (ctx) => {
+    const owner = await loginAs(ctx, 'xiaoman');
+    const provider = await loginAs(ctx, 'ayou');
+    seedStaff(ctx, 'linke', 'reviewer', '林可');
+    const ops = await staffLogin(ctx, 'linke');
+
+    const order = await confirmedOrder(ctx, owner.token, provider.token);
+    const started = await api(ctx, 'POST', `/api/orders/${order.id}/start`, { token: provider.token, body: {} });
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    const careHealth = await api(ctx, 'PATCH', `/api/pets/${order.petId}/health`, {
+      token: owner.token,
+      body: { allergyHistory: '鸡肉过敏', nextVaccineAt: '2026-12-20', nextDewormAt: '2026-12-15' }
+    });
+    assert.equal(careHealth.status, 200, JSON.stringify(careHealth.body));
+    // 同一主人的另一只宠物（不在本单），健康内容不同，用于确认不串字段
+    const otherPet = await newPet(ctx, owner.token, '可乐');
+    await api(ctx, 'PATCH', `/api/pets/${otherPet.id}/health`, {
+      token: owner.token,
+      body: { allergyHistory: '牛肉过敏', nextVaccineAt: '2026-12-25' }
+    });
+    // 第二单：已确认但尚未进入履约
+    const notStarted = await confirmedOrder(ctx, owner.token, provider.token, {
+      petName: '豆豆',
+      serviceDate: '2026-12-12'
+    });
+
+    const claimOf = async (caseId) => {
+      const res = await api(ctx, 'POST', `/api/ops/cases/${caseId}/assign`, { token: ops.token, body: {} });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+    };
+    const healthOf = (caseId, petId, orderId) =>
+      api(ctx, 'GET', `/api/ops/cases/${caseId}/subject?field=health&petId=${petId}${orderId ? `&orderId=${orderId}` : ''}`, { token: ops.token });
+
+    // 1. 普通举报：宠物属于被举报人、经办人已认领，都不构成授权
+    const reportId = await report(ctx, provider.token, { targetType: 'user', targetId: owner.user.id });
+    const reportCase = caseOf(ctx, 'report', reportId);
+    await claimOf(reportCase.id);
+    const asReport = await healthOf(reportCase.id, order.petId, order.id);
+    assert.equal(asReport.status, 403);
+    assert.equal(asReport.body.error.code, 'NO_CARE_LINK');
+    assert.equal(asReport.body.value, undefined, '拒绝时不得返回任何字段值');
+
+    // 2. 评价申诉：同样不可查健康
+    await api(ctx, 'POST', `/api/orders/${order.id}/complete`, { token: provider.token, body: {} });
+    await api(ctx, 'POST', `/api/orders/${order.id}/complete/confirm`, { token: owner.token, body: {} });
+    const review = await api(ctx, 'POST', `/api/orders/${order.id}/reviews`, {
+      token: owner.token,
+      body: { scores: { punctuality: 1, communication: 1, execution: 1 }, text: '迟到很久，联系不上' }
+    });
+    assert.equal(review.status, 201, JSON.stringify(review.body));
+    const appeal = await api(ctx, 'POST', `/api/reviews/${review.body.review.id}/appeal`, {
+      token: provider.token,
+      body: { reason: '当天暴雨，已提前说明并补做' }
+    });
+    assert.equal(appeal.status, 201, JSON.stringify(appeal.body));
+    const appealCase = ctx.db.prepare("SELECT * FROM ops_cases WHERE kind = 'appeal'").get();
+    await claimOf(appealCase.id);
+    const asAppeal = await healthOf(appealCase.id, order.petId, order.id);
+    assert.equal(asAppeal.status, 403);
+    assert.equal(asAppeal.body.error.code, 'NO_CARE_LINK');
+
+    // 3. 履约争议但订单还未开始：无法判定照护核实需要
+    const pending = await api(ctx, 'POST', '/api/ops/cases', {
+      token: ops.token,
+      body: { kind: 'dispute', orderId: notStarted.id, note: '服务方临时要求改期' }
+    });
+    assert.equal(pending.status, 201, JSON.stringify(pending.body));
+    await claimOf(pending.body.case.id);
+    const beforeStart = await healthOf(pending.body.case.id, notStarted.petId, notStarted.id);
+    assert.equal(beforeStart.status, 403);
+    assert.equal(beforeStart.body.error.code, 'CARE_NOT_STARTED');
+
+    // 4. 争议已进入履约：只有本单宠物可读，且只给必要字段
+    const made = await api(ctx, 'POST', '/api/ops/cases', {
+      token: ops.token,
+      body: { kind: 'dispute', orderId: order.id, note: '服务方称狗有护食行为' }
+    });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const careCase = made.body.case;
+    await claimOf(careCase.id);
+
+    const sameOwnerOtherPet = await healthOf(careCase.id, otherPet.id, order.id);
+    assert.equal(sameOwnerOtherPet.status, 403);
+    assert.equal(sameOwnerOtherPet.body.error.code, 'SUBJECT_MISMATCH');
+
+    const noOrder = await healthOf(careCase.id, order.petId, '');
+    assert.equal(noOrder.status, 403);
+    assert.equal(noOrder.body.error.code, 'SCOPE_MISMATCH');
+
+    const wrongOrder = await healthOf(careCase.id, order.petId, notStarted.id);
+    assert.equal(wrongOrder.status, 403);
+    assert.equal(wrongOrder.body.error.code, 'SCOPE_MISMATCH');
+
+    const allowed = await healthOf(careCase.id, order.petId, order.id);
+    assert.equal(allowed.status, 200, JSON.stringify(allowed.body));
+    assert.deepEqual(Object.keys(allowed.body.value), ['allergyHistory'], '只下发必要字段');
+    assert.equal(allowed.body.value.allergyHistory, '鸡肉过敏');
+    assert.deepEqual(allowed.body.fields, ['allergyHistory']);
+    assert.ok(allowed.body.necessity, '应说明必要性范围');
+    assert.ok(!JSON.stringify(allowed.body).includes('2026-12-20'), '疫苗日期不得下发');
+    assert.ok(!JSON.stringify(allowed.body).includes('2026-12-15'), '驱虫日期不得下发');
+
+    // 5. 允许与各类拒绝都留痕，且审计不落字段原值、不落非本单宠物的健康内容
+    const access = await api(ctx, 'GET', '/api/ops/audit?tab=access&limit=50', { token: ops.token });
+    const codes = access.body.items.map((i) => `${i.result}:${i.reason || 'ok'}`);
+    for (const code of ['allowed:ok', 'denied:NO_CARE_LINK', 'denied:CARE_NOT_STARTED', 'denied:SUBJECT_MISMATCH', 'denied:SCOPE_MISMATCH']) {
+      assert.ok(codes.includes(code), `审计应含 ${code}，实得 ${codes.join(',')}`);
+    }
+    const auditText = JSON.stringify(access.body);
+    assert.ok(!auditText.includes('鸡肉过敏'));
+    assert.ok(!auditText.includes('牛肉过敏'));
+    const logText = JSON.stringify(ctx.db.prepare('SELECT * FROM ops_access_log').all());
+    assert.ok(!logText.includes('鸡肉过敏'), '审计表不得逐字保存健康字段');
+    assert.ok(!logText.includes('牛肉过敏'));
+
+    // 6. 队列与详情摘要仍不含健康字段
+    const queue = await api(ctx, 'GET', '/api/ops/queue?limit=50', { token: ops.token });
+    assert.ok(!JSON.stringify(queue.body).includes('allergyHistory'));
+    const detail = await api(ctx, 'GET', `/api/ops/cases/${careCase.id}`, { token: ops.token });
+    assert.ok(!JSON.stringify(detail.body).includes('allergyHistory'));
+  });
 });
