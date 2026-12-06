@@ -37,6 +37,26 @@
   height: 200rpx;
 }
 
+.cp-mask {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 8rpx 0;
+  text-align: center;
+  font-size: 22rpx;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.cp-mask.err {
+  top: 0;
+  padding: 0 12rpx;
+  line-height: 200rpx;
+  background: rgba(0, 0, 0, 0.6);
+  font-size: 24rpx;
+}
+
 .cp-del {
   position: absolute;
   top: 0;

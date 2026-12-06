@@ -26,12 +26,7 @@ const { registerFulfillment } = require('./fulfillment');
 const { registerNotifications } = require('./notifications');
 const { registerOps } = require('./ops');
 const { registerAnalyticsRoutes, createAnalytics } = require('./analytics');
-
-const IMAGE_SIGNATURES = [
-  { ext: 'png', mime: 'image/png', test: (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
-  { ext: 'jpg', mime: 'image/jpeg', test: (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
-  { ext: 'webp', mime: 'image/webp', test: (b) => b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP' }
-];
+const { createUploadStore, registerUploadRoutes, IMAGE_SIGNATURES } = require('./uploads');
 
 const WX_ERROR_STATUS = {
   CODE_REQUIRED: 400,
@@ -58,6 +53,9 @@ function createApp(overrides = {}) {
   };
   const nowMs = () => clock();
   const nowIso = () => new Date(nowMs()).toISOString();
+
+  // DEV12：受管上传资源仓库（状态、归属、引用），上传路由在 safety 就绪后再挂
+  const uploads = createUploadStore({ db, config, nowIso });
 
   // DEV10：关键埋点实例。路由入口在派发处注入 ctx.track，内部任务用 analytics.record
   const analytics = createAnalytics({ db, nowIso });
@@ -162,7 +160,7 @@ function createApp(overrides = {}) {
   registerAnalyticsRoutes(router, { db, analytics, staffOf: ops.staffOf });
 
   // DEV08：内容安全、举报、拉黑与注销（路由与表结构见 safety.js）
-  const safety = registerSafety(router, { db, config, nowMs, nowIso, ops, logger });
+  const safety = registerSafety(router, { db, config, nowMs, nowIso, ops, logger, uploads });
 
   // DEV10 follow-up：MODERATION_MODE=wechat 时把真实微信内容安全接到同一条流水线。
   // 凭据缺失不阻止启动（读请求仍可用），但所有发布都会 fail-closed 地停在「未发布」。
@@ -184,8 +182,11 @@ function createApp(overrides = {}) {
     }
   }
 
+  // DEV12：社区图片受管上传。机审在落盘之前，未通过的图不写磁盘（路由见 uploads.js）
+  registerUploadRoutes(router, { db, store: uploads, checkImage: safety.checkImage, config, logger });
+
   // DEV03：社区发布、信息流与互动（路由与表结构见 community.js）
-  registerCommunity(router, { db, config, nowMs, nowIso, safety });
+  const community = registerCommunity(router, { db, config, nowMs, nowIso, safety, uploads });
 
   // DEV05：订单临时会话、地址主动分享与健康摘要联动（状态口径见 order-state.js）
   registerSessions(router, { db, config, nowMs, nowIso, notifications, safety });
@@ -291,6 +292,10 @@ function createApp(overrides = {}) {
   async function serveUpload(ctx) {
     const name = ctx.params.name;
     if (!/^[A-Za-z0-9._-]+\.(png|jpg|webp)$/.test(name)) {
+      throw new HttpError(404, 'NOT_FOUND', '文件不存在');
+    }
+    // DEV12：登记过但未通过机审的资源一律不可访问（未登记的是历史头像，保持兼容）
+    if (!uploads.isPubliclyReadable(name)) {
       throw new HttpError(404, 'NOT_FOUND', '文件不存在');
     }
     const file = path.join(config.uploadDir, name);
@@ -410,7 +415,11 @@ function createApp(overrides = {}) {
     const reminders = await notifications.sweepReminders();
     // 异常订单：已确认、开始后 24 小时无状态变化，进运营队列（不自动判定违约）
     const abnormalOrders = ops.sweepAbnormalOrders();
-    return { moderation, orders, reminders, abnormalOrders };
+    // DEV12：清理没被任何帖子引用的过期图片（提交了没发、上传后换图、删帖后过期）
+    const orphanUploads = uploads.cleanupOrphans();
+    // 幂等槽按 7 天过期，避免每张帖子留一条永久记录
+    const idempotency = community.sweepIdempotency();
+    return { moderation, orders, reminders, abnormalOrders, orphanUploads, idempotency };
   }
 
   return {
@@ -419,6 +428,7 @@ function createApp(overrides = {}) {
     server,
     logger,
     alertSink,
+    uploads,
     // 兼容既有调用与断言：返回值仍是本轮重试的内容条数
     sweep: async () => (await runSweep()).moderation,
     sweepReport: runSweep,

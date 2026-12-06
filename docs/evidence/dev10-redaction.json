@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-06T11:01:35.681Z",
+  "at": "2026-12-06T13:27:08.025Z",
   "node": "v22.23.4",
   "platform": "win32 10.0.26300",
   "sentinels": [
@@ -76,6 +76,10 @@
     },
     {
       "file": "docs/evidence/dev10-alert-sink.json",
+      "hits": []
+    },
+    {
+      "file": "docs/验收-DEV12.md",
       "hits": []
     }
   ],

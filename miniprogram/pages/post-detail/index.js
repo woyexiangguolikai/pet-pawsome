@@ -1,4 +1,13 @@
 const api = require('../../utils/api');
+const avatar = require('../../utils/avatar');
+
+/** 帖子图片是服务端相对路径，渲染前补成可加载的绝对地址 */
+function withImages(post) {
+  if (!post || !Array.isArray(post.images)) return post;
+  return Object.assign({}, post, {
+    images: post.images.map((img) => Object.assign({}, img, { src: avatar.toUrl(img.url) }))
+  });
+}
 
 Page({
   data: {
@@ -32,7 +41,7 @@ Page({
     api.get(`/api/community/posts/${this.data.id}`, { auth: signed })
       .then((res) => {
         if (seq !== this._seq) return;
-        this.setData({ loading: false, post: res.post, review: res.review });
+        this.setData({ loading: false, post: withImages(res.post), review: res.review });
         if (res.post.status === 'published') this.loadComments(seq);
       })
       .catch((err) => {

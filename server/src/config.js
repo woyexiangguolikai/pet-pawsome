@@ -20,6 +20,10 @@ const DEFAULTS = {
   wxTemplateReview: '',
   sessionTtlDays: 30,
   maxAvatarBytes: 2 * 1024 * 1024,
+  // DEV12：社区图片单张硬上限（PRD 10MB/张）。wechat 模式下另受机审 1MB 限制约束
+  maxImageBytes: 10 * 1024 * 1024,
+  // 未被任何帖子引用的图片保留多久（小时）；0 或负值由 uploads.js 回落到 24
+  uploadOrphanTtlHours: 24,
   requestTimeoutMs: 8000,
   // 后台扫描节拍：提醒到点、订单时限、内容重试共用。默认 1 分钟。
   sweepIntervalMs: 60 * 1000,
@@ -81,6 +85,14 @@ function loadConfig(env = process.env, overrides = {}) {
   if (env.ALERT_WEBHOOK_TIMEOUT_MS) {
     const raw = Number(env.ALERT_WEBHOOK_TIMEOUT_MS);
     if (Number.isFinite(raw) && raw > 0) cfg.alertWebhookTimeoutMs = Math.min(10000, Math.max(200, Math.floor(raw)));
+  }
+  if (env.UPLOAD_MAX_IMAGE_MB) {
+    const mb = Number(env.UPLOAD_MAX_IMAGE_MB);
+    if (Number.isFinite(mb) && mb > 0) cfg.maxImageBytes = Math.min(20, mb) * 1024 * 1024;
+  }
+  if (env.UPLOAD_ORPHAN_TTL_HOURS) {
+    const hours = Number(env.UPLOAD_ORPHAN_TTL_HOURS);
+    if (Number.isFinite(hours) && hours > 0) cfg.uploadOrphanTtlHours = Math.min(168, Math.floor(hours));
   }
 
   Object.assign(cfg, overrides);

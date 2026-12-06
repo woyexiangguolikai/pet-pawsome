@@ -14,10 +14,10 @@ miniprogram/            原生微信小程序（无第三方框架）
   pages/                首页 / 社区 / 服务 / 我的 / 登录 / 编辑资料 / 设置 / 宠物档案
   components/nav-bar/   二级页导航栏
   custom-tab-bar/       自定义四 Tab（图标用视图绘制，不依赖位图）
-  utils/                请求封装、会话与登录、格式化
+  utils/                请求封装、会话与登录、格式化、受管图片上传
   config.js             接口地址与版本
 server/                 Node.js API（零外部依赖：node:http + node:sqlite）
-  src/                  路由、鉴权、校验、微信登录、运营后台
+  src/                  路由、鉴权、校验、微信登录、运营后台、图片受管上传（uploads.js）
   test/                 接口测试（node:test）
 ops/                    运营控制台（原生 JS，无构建，由 API 同源提供 /ops）
 test/client/            小程序页面逻辑测试（自建 wx / Page 桩）
@@ -52,6 +52,8 @@ npm run worker       # 只跑后台扫描（提醒到点、订单时限、内容
 | `OPS_SENSITIVE_ACCESS` | 否 | `1`/`true` 才开放健康摘要、订单详细地址调阅。默认关闭，未开启时调阅返回 `OPS_NOT_OPEN` |
 | `MODERATION_MODE` | 否 | `local`（默认，本地四类规则）或 `wechat`（`msgSecCheck`/`imgSecCheck`，需上面的凭据） |
 | `LOG_LEVEL` / `ALERT_FILE` / `ALERT_WEBHOOK_URL` | 否 | JSONL 日志级别、告警落盘路径（默认 `DATA_DIR/logs/alerts.jsonl`）与 webhook。口径见 `docs/验收-DEV10-内容安全与日志.md` |
+| `UPLOAD_MAX_IMAGE_MB` | 否 | 社区图片单张上限，默认 `10`，上限 20。wechat 模式另有 1MB 机审上限 |
+| `UPLOAD_ORPHAN_TTL_HOURS` | 否 | 未被帖子引用的图片保留时长，默认 `24`，上限 168。口径见 `docs/验收-DEV12.md` |
 
 本地没有小程序凭据时：
 
@@ -110,6 +112,7 @@ node scripts/preflight/inventory.js       # 适配器与配置盘点：实现缺
 node scripts/ops/backup.js --dry-run      # 备份计划：只打印，不写盘
 node scripts/ops/healthcheck.js           # 健康探针：默认只探环回，非 200 即退出码 1
 node scripts/ops/dev11-drill.js           # 备份/保留/失败保护/还原演练（合成数据）
+node --test server/test/acceptance/dev12.test.js  # 社区图片受管上传与机审闭环（19 项）
 ```
 
 390px 预览：`PREVIEW_WIDTH=390 PREVIEW_SUFFIX=-390 PREVIEW_REPORT=layout-report-dev10-390.json node scripts/preview/shoot.js`。

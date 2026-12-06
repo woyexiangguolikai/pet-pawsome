@@ -161,19 +161,27 @@ function localCheck(input) {
 }
 
 function createLocalProvider() {
-  return { name: 'local-rules', check: async (input) => localCheck(input) };
+  return {
+    name: 'local-rules',
+    check: async (input) => localCheck(input),
+    /**
+     * 本地开发没有字节级能力，只能拿原始文件名做一次廉价拦截（与 check 的图片规则同源）。
+     * 真正的像素级检测只在 MODERATION_MODE=wechat 时生效，验收文档里写明了这一差别。
+     */
+    checkImage: async ({ filename = '' } = {}) => (
+      /qr|qrcode/i.test(String(filename)) ? { verdict: 'block', reason: '隐私泄露' } : { verdict: 'pass' }
+    )
+  };
 }
 
 /**
  * 受管上传路径：只有本机上传目录里的图片才能被机审读取，
  * 也只有这种形态允许写进 avatar_url。外部 URL、临时文件路径、data: 一律不接受，
  * 否则「换一张图」就能绕过机审把内容放出去。
+ *
+ * 判定口径与 DEV12 的上传资源模块共用一份（uploads.js），避免两条正则漂移。
  */
-const MANAGED_UPLOAD = /^\/uploads\/[A-Za-z0-9._-]+\.(png|jpg|jpeg|webp)$/;
-
-function isManagedUploadUrl(url) {
-  return typeof url === 'string' && MANAGED_UPLOAD.test(url);
-}
+const { MANAGED_UPLOAD, isManagedUpload: isManagedUploadUrl, imageProblem } = require('./uploads');
 
 function withTimeout(promise, ms) {
   let timer;
@@ -191,7 +199,7 @@ function withTimeout(promise, ms) {
 /* ------------------------------ 注册 ------------------------------ */
 
 function registerSafety(router, deps) {
-  const { db, config, nowMs, nowIso, ops, logger } = deps;
+  const { db, config, nowMs, nowIso, ops, logger, uploads } = deps;
   db.exec(SCHEMA);
   db.exec(OPS_MEMBERS_DDL); // 与 ops.js 同一份定义，幂等；单独注册本模块时也能用
 
@@ -368,15 +376,39 @@ function registerSafety(router, deps) {
     ).run(`job_${crypto.randomBytes(5).toString('hex')}`, item.id, item.version, 'pending', nowIso());
   }
 
+  /**
+   * DEV12：受管上传环节已经对图片字节做过机审，发布时不再重复送审（微信按次计配额，
+   * 9 张图重复审一次等于一天额度用掉两倍）。只把「没有登记或未通过」的图片交给适配器，
+   * 并保留原下标，命中时仍能报「第几张」。
+   */
+  function pendingImages(raw, authorId) {
+    const list = Array.isArray(raw) ? raw : [];
+    const out = [];
+    list.forEach((img, i) => {
+      const url = img && typeof img === 'object' ? img.url : img;
+      // 登记过、文件还在、大小对得上、属于作者本人：说明上传环节已经审过同一份字节
+      const check = uploads && typeof url === 'string' ? uploads.verify(url) : { ok: false };
+      const verified = Boolean(check.ok && check.row && check.row.owner_id === authorId);
+      if (!verified) out.push({ img, index: i });
+    });
+    return out;
+  }
+
   async function runAttempt(item, job) {
     job.attempts += 1;
     let verdict;
     try {
+      const pending = pendingImages(parseImages(item.images), item.author_id);
       verdict = await runProvider(item.kind, {
         text: item.text,
-        images: parseImages(item.images),
+        images: pending.map((p) => p.img),
         userId: item.author_id
       });
+      // 适配器报的是子列表下标，换回原图序号，避免「第1张」指错
+      if (verdict && verdict.imageIndex) {
+        const mapped = pending[verdict.imageIndex - 1];
+        verdict.imageIndex = mapped ? mapped.index + 1 : verdict.imageIndex;
+      }
     } catch (err) {
       // 版本已变：旧结果作废，不发布旧内容
       const fresh = db.prepare('SELECT * FROM content_items WHERE id = ?').get(item.id);
@@ -462,6 +494,19 @@ function registerSafety(router, deps) {
     }
     if (Array.from(text).length > 2000) throw new HttpError(400, 'CONTENT_TOO_LONG', '正文最多 2000 字');
 
+    // DEV12：任何入口的图片都必须是本人已上传并机审通过的资源（/api/content 也不能绕过）
+    if (uploads && images.length) {
+      for (let i = 0; i < images.length; i += 1) {
+        const url = typeof images[i] === 'string' ? images[i] : (images[i] && images[i].url);
+        const check = uploads.verify(url);
+        if (!check.ok || check.row.owner_id !== userId) {
+          throw new HttpError(400, 'IMAGE_NOT_READY', '图片不可用，请重新上传', {
+            images: imageProblem({ index: i + 1, reason: check.ok ? 'NOT_OWNER' : check.reason })
+          });
+        }
+      }
+    }
+
     if (kind === 'comment') {
       const parent = db.prepare('SELECT * FROM content_items WHERE id = ?').get(body.parentId);
       if (!parent || parent.status !== 'published') throw new HttpError(404, 'POST_NOT_FOUND', '内容不存在');
@@ -530,7 +575,26 @@ function registerSafety(router, deps) {
 
     const body = await readBody(ctx.req);
     const text = typeof body.text === 'string' ? body.text.trim() : item.text;
-    const images = Array.isArray(body.images) ? body.images.slice(0, 9) : parseImages(item.images);
+
+    // DEV12：换图同样只能引用「本人已上传并机审通过」的资源。
+    // 先占用新图再写正文；占用失败直接 400，帖子保持原样（旧图仍在原位）。
+    let images = parseImages(item.images);
+    if (Array.isArray(body.images)) {
+      const normalized = uploads ? uploads.normalizeImages(body.images) : { images: body.images };
+      if (normalized.error) {
+        throw new HttpError(400, normalized.error.code, normalized.error.message, normalized.error.fields);
+      }
+      images = normalized.images;
+      if (uploads) {
+        const claimed = uploads.swap(user.id, item.id, images.map((i) => i.url));
+        if (!claimed.ok) {
+          throw new HttpError(400, 'IMAGE_NOT_READY', '图片不可用，请重新上传', {
+            images: imageProblem(claimed)
+          });
+        }
+      }
+    }
+
     db.prepare("UPDATE content_items SET text = ?, images = ?, version = version + 1, status = 'pending', block_reason = NULL, block_index = NULL WHERE id = ?")
       .run(text, JSON.stringify(images), item.id);
 
@@ -564,6 +628,8 @@ function registerSafety(router, deps) {
     if (item.author_id !== user.id) throw new HttpError(403, 'FORBIDDEN', '无法删除该内容');
     db.prepare('UPDATE content_items SET deleted_at = ?, status = ? WHERE id = ?').run(nowIso(), 'deleted', item.id);
     db.prepare('DELETE FROM moderation_jobs WHERE content_id = ?').run(item.id);
+    // DEV12：解绑图片。文件本身留给孤儿清理，按 TTL 再删，避免删帖瞬间误删仍被引用的资源
+    if (uploads) uploads.unbindRef(item.id);
     sendJson(ctx.res, 200, { ok: true });
   });
 

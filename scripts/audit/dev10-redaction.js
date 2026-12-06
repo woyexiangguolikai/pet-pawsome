@@ -173,7 +173,8 @@ async function main() {
     path.join('bench', 'dev10-bench.json'),
     path.join('evidence', 'dev10-redaction.json'),
     '验收-DEV10-内容安全与日志.md',
-    path.join('evidence', 'dev10-alert-sink.json')
+    path.join('evidence', 'dev10-alert-sink.json'),
+    '验收-DEV12.md'
   ];
   const docs = [];
   for (const rel of evidenceFiles) {

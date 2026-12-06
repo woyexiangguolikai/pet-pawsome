@@ -12,7 +12,9 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { startServer, api, loginAs } = require('../helpers');
+const fs = require('node:fs');
+const path = require('node:path');
+const { startServer, api, loginAs, uploadImage, uploadImages } = require('../helpers');
 const { localCheck } = require('../../src/safety');
 
 const T0 = Date.parse('2026-12-07T16:00:00+08:00'); // 周一 16:00（D08-09 基准）
@@ -45,7 +47,18 @@ function timeoutProvider(times = 99) {
 
 function countingRulesProvider() {
   let calls = 0;
-  return { name: 'rules-count', get calls() { return calls; }, check: async (input) => { calls += 1; return localCheck(input); } };
+  let imgCalls = 0;
+  return {
+    name: 'rules-count',
+    get calls() { return calls; },
+    get imgCalls() { return imgCalls; },
+    check: async (input) => { calls += 1; return localCheck(input); },
+    // DEV12：图片改在上传阶段判定，这里与本地规则保持同源（文件名含 qr 即拦）
+    checkImage: async ({ filename = '' }) => {
+      imgCalls += 1;
+      return /qr|qrcode/i.test(String(filename)) ? { verdict: 'block', reason: '隐私泄露' } : { verdict: 'pass' };
+    }
+  };
 }
 
 async function withServer(opts, fn) {
@@ -76,7 +89,8 @@ function seedOrder(ctx, { id, ownerId, providerId, status = 'confirmed' }) {
 test('D08-01 合规图文发布成功，无审核中标记', async () => {
   await withServer({}, async (ctx) => {
     const { token } = await loginAs(ctx, 'xiaoman');
-    const res = await api(ctx, 'POST', '/api/content', { token, body: { kind: 'post', text: '今天带布丁去南湖公园', images: [{ url: '/uploads/a.png' }] } });
+    const pics = await uploadImages(ctx, token, 1);
+    const res = await api(ctx, 'POST', '/api/content', { token, body: { kind: 'post', text: '今天带布丁去南湖公园', images: pics } });
     assert.equal(res.status, 201);
     assert.equal(res.body.item.status, 'published');
     assert.ok(res.body.item.publishedAt);
@@ -104,32 +118,37 @@ test('D08-02 含站外引流拦截，原因仅枚举，不暴露阈值', async (
   });
 });
 
-test('D08-03 图片命中整帖不发布并标注序号，替换后全帖复检', async () => {
+test('D08-03 图片先审后发：违规图在上传阶段拦截，编辑换图重新检测', async () => {
   const provider = countingRulesProvider();
   await withServer({ provider }, async (ctx) => {
     const { token } = await loginAs(ctx, 'xiaoman');
-    // 本地规则：第 2 张带二维码
-    const res = await api(ctx, 'POST', '/api/content', {
-      token,
-      body: { kind: 'post', text: '领养信息', images: [{ url: '/uploads/a.png' }, { url: '/uploads/qr-code.png' }] }
-    });
-    assert.equal(res.status, 422);
-    assert.equal(res.body.error.fields.reason, '隐私泄露');
-    assert.equal(res.body.error.fields.imageIndex, 2);
-    assert.equal(res.body.error.fields.label, '第2张：隐私泄露');
-    assert.equal(ctx.count('content_items'), 1, '整帖未发布，不静默删图');
-    const stored = ctx.db.prepare('SELECT * FROM content_items').get();
-    assert.equal(stored.status, 'blocked');
-    assert.equal(JSON.parse(stored.images).length, 2, '原图仍在，未静默删除');
 
-    const before = provider.calls;
-    const fixed = await api(ctx, 'PATCH', `/api/content/${stored.id}`, {
-      token,
-      body: { text: '领养信息', images: [{ url: '/uploads/a.png' }, { url: '/uploads/b.png' }] }
+    // DEV12：图片在进入帖子之前就要过机审，命中即拒绝落盘，不会产生半截帖子
+    const bad = await uploadImage(ctx, token, { name: 'qr-code.png' });
+    assert.equal(bad.status, 422, JSON.stringify(bad.body));
+    assert.equal(bad.body.error.code, 'MODERATION_BLOCKED');
+    assert.equal(bad.body.error.fields.reason, '隐私泄露');
+    assert.equal(ctx.count('content_items'), 0, '整帖未创建');
+    assert.deepEqual(fs.readdirSync(path.join(ctx.dataDir, 'uploads')), [], '被拒的图片不落盘');
+
+    const [a] = await uploadImages(ctx, token, 1);
+    const [b] = await uploadImages(ctx, token, 1);
+    assert.equal(provider.imgCalls, 3, '三次上传各判一次');
+
+    const res = await api(ctx, 'POST', '/api/content', {
+      token, body: { kind: 'post', text: '领养信息', images: [a] }
     });
-    assert.equal(fixed.status, 200);
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.item.status, 'published');
+
+    // 换图：旧图解绑、新图占用，整帖重新走一遍文本检测
+    const before = provider.calls;
+    const fixed = await api(ctx, 'PATCH', `/api/content/${res.body.item.id}`, {
+      token, body: { text: '领养信息', images: [b] }
+    });
+    assert.equal(fixed.status, 200, JSON.stringify(fixed.body));
     assert.equal(fixed.body.item.status, 'published');
-    assert.equal(provider.calls, before + 1, '替换后重新检测整帖');
+    assert.equal(provider.calls, before + 1, '换图后重新检测整帖');
   });
 });
 
