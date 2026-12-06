@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-06T05:32:37.212Z",
+  "at": "2026-12-06T06:04:39.604Z",
   "node": "v22.23.4",
   "platform": "win32 10.0.26300",
   "sentinels": [
@@ -58,6 +58,10 @@
     }
   ],
   "docs": [
+    {
+      "file": "docs/验收-DEV10.md",
+      "hits": []
+    },
     {
       "file": "docs/bench/dev10-bench.json",
       "hits": []
