@@ -102,12 +102,22 @@ npm run verify       # check + test
 npm run preview:shoot  # 375px 离线布局预览 + 截图 + 横向溢出检查
 node scripts/bench/dev10-bench.js      # 接口性能基准（p50/p95/p99，默认 200 次/场景，并发 10）
 node scripts/audit/dev10-redaction.js  # 脱敏自检：日志/审计/事件表的哨兵值扫描
+node scripts/preflight/backup-restore.js  # 备份/还原演练：合成数据、临时目录、10 项校验
+node scripts/preflight/inventory.js       # 适配器与配置盘点：实现缺失与配置缺失分开记
 ```
 
 390px 预览：`PREVIEW_WIDTH=390 PREVIEW_SUFFIX=-390 PREVIEW_REPORT=layout-report-dev10-390.json node scripts/preview/shoot.js`。
 
 `scripts/preview/` 是**离线布局预览**：把 WXML/WXSS 转译成 HTML 渲染，用于在没有 AppID、
 无法启动模拟器时检查排版与溢出。它不执行页面逻辑，**不能替代开发者工具或真机验收**。
+
+## 发布预检
+
+- 运行手册（备份、还原、冒烟、回滚）：`docs/RELEASE-staging-runbook.md`
+- 适配器与配置盘点（实现缺失 vs 配置缺失）：`docs/RELEASE-preflight-inventory.md`
+- 证据：`docs/evidence/release-preflight-backup-restore.json`、`release-preflight-inventory.json`
+
+本地演练只证明「同一套代码在合成数据上可备份、可还原、可校验」，不代表 staging 已部署。
 
 ## 已实现（#1）
 

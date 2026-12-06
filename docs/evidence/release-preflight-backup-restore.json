@@ -1,0 +1,207 @@
+{
+  "at": "2026-12-06T07:59:53.446Z",
+  "node": "v22.23.4",
+  "platform": "win32 10.0.26300",
+  "scope": "本地临时目录，合成数据；不含远端部署、生产流量与真实用户资料",
+  "source": {
+    "dataDir": "tmp/src-data",
+    "backupDir": "tmp/backup",
+    "restoreDir": "tmp/restore-data"
+  },
+  "synthetic": {
+    "nickname": "预检用户",
+    "petName": "奶盖",
+    "allergy": "合成过敏史",
+    "address": "南宁市青秀区合成路 1 号 2 栋 301",
+    "message": "预检：已到门口"
+  },
+  "backup": {
+    "method": "VACUUM INTO + uploads 目录复制 + manifest(sha256)",
+    "elapsedMs": 18.83,
+    "dbBytes": 602112,
+    "dbSha256": "3dea6d5dba9f068b7193e7498b177ffa615c3c9efaf2fa7ebf0474cacb003ca3",
+    "uploadFiles": 1,
+    "uploadBytes": 70,
+    "manifestSha256": "9c09b17de5743dfbc6c711e4597e49a77bc5a3c3d923a65f32820858d5fc2d04",
+    "integrityCheck": "ok",
+    "walBytesBeforeBackup": 2504992
+  },
+  "naiveCopy": {
+    "method": "仅复制 app.db（不含 -wal / -shm）",
+    "walBytesAtCopy": 2504992,
+    "tablesInCopy": [],
+    "users": {
+      "copied": 0,
+      "expected": 2
+    },
+    "pets": {
+      "copied": 0,
+      "expected": 1
+    },
+    "lostRows": 3,
+    "note": "WAL 中尚有未合并页，只拷主库会丢数据"
+  },
+  "restore": {
+    "method": "复制快照为 dataDir/app.db + 复制 uploads，冷启动新实例",
+    "elapsedMs": 5.91,
+    "verifyMs": 22.53,
+    "dbBytes": 602112,
+    "dbSha256": "70f4ebe244b9984c4c41ba871ac508d85791afc7d8241c68a8f2fa461b6e632f",
+    "uploadFiles": 1,
+    "dbShaNote": "还原实例启动会切 WAL 并刷新库头，主库文件哈希与备份不同属预期；以行数、integrity_check 与逐文件 sha256 为准"
+  },
+  "checks": [
+    {
+      "name": "各表行数与备份一致",
+      "expected": {
+        "users": 2,
+        "sessions": 2,
+        "pets": 1,
+        "pet_health": 1,
+        "requests": 1,
+        "request_apps": 1,
+        "orders": 1,
+        "order_messages": 2,
+        "content_items": 1,
+        "analytics_events": 10
+      },
+      "actual": {
+        "users": 2,
+        "sessions": 2,
+        "pets": 1,
+        "pet_health": 1,
+        "requests": 1,
+        "request_apps": 1,
+        "orders": 1,
+        "order_messages": 2,
+        "content_items": 1,
+        "analytics_events": 10
+      },
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "健康检查",
+      "expected": {
+        "status": 200,
+        "ok": true,
+        "schemaVersion": 1
+      },
+      "actual": {
+        "status": 200,
+        "ok": true,
+        "schemaVersion": 1
+      },
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "会话与资料可读",
+      "expected": {
+        "status": 200,
+        "nickname": "预检用户"
+      },
+      "actual": {
+        "status": 200,
+        "nickname": "预检用户"
+      },
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "宠物档案",
+      "expected": {
+        "status": 200,
+        "contains": "奶盖"
+      },
+      "actual": {
+        "status": 200,
+        "names": [
+          "奶盖"
+        ]
+      },
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "健康资料原文",
+      "expected": {
+        "status": 200,
+        "allergyHistory": "合成过敏史"
+      },
+      "actual": {
+        "status": 200,
+        "allergyHistory": "合成过敏史"
+      },
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "需求与订单状态",
+      "expected": {
+        "status": 200,
+        "requestId": "rq_dc64e1fbdb99",
+        "status_in": [
+          "in_progress",
+          "confirmed"
+        ]
+      },
+      "actual": {
+        "status": 200,
+        "requestId": "rq_dc64e1fbdb99",
+        "orderStatus": "in_progress"
+      },
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "会话消息",
+      "expected": {
+        "status": 200,
+        "contains": "预检：已到门口"
+      },
+      "actual": {
+        "status": 200,
+        "count": 2,
+        "contains": true
+      },
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "头像可读且哈希一致",
+      "expected": {
+        "status": 200,
+        "sha256": "c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77"
+      },
+      "actual": {
+        "status": 200,
+        "bytes": 70,
+        "sha256": "c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77"
+      },
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "数据库完整性",
+      "expected": {
+        "integrity_check": "ok",
+        "foreign_key_violations": 0
+      },
+      "actual": {
+        "integrity_check": "ok",
+        "foreign_key_violations": 0
+      },
+      "pass": true,
+      "note": null
+    },
+    {
+      "name": "上传目录文件数",
+      "expected": 1,
+      "actual": 1,
+      "pass": true,
+      "note": null
+    }
+  ],
+  "pass": true
+}
