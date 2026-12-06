@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS order_address_shares (
 CREATE INDEX IF NOT EXISTS idx_share_order ON order_address_shares(order_id, created_at);
 `;
 
-function registerSessions(router, { db, config, nowMs, nowIso, notifications }) {
+function registerSessions(router, { db, config, nowMs, nowIso, notifications, safety }) {
   db.exec(SCHEMA);
 
   const addressAccess = createAddressAccess({
@@ -420,11 +420,21 @@ function registerSessions(router, { db, config, nowMs, nowIso, notifications }) 
       }
     }
 
-    const verdict = localCheck({ kind: 'comment', text, images });
-    if (verdict.verdict === 'block') {
+    // 文本走统一检测（MODERATION_MODE=wechat 即 msgSecCheck）；检测不可用时不发送
+    const verdict = await safety.checkText({ text, userId: user.id, kind: 'message' });
+    if (verdict.blocked) {
       throw new HttpError(422, 'MODERATION_BLOCKED', `消息未发送：含${verdict.reason}内容`, {
         reason: verdict.reason,
-        imageIndex: verdict.imageIndex || null
+        imageIndex: null
+      });
+    }
+
+    // 图片：私聊不进入公开面，本轮仍按本地启发式拦二维码/外链，字节级机审留待公开面上传链路统一接入
+    const imageVerdict = localCheck({ kind: 'comment', text: '', images });
+    if (imageVerdict.verdict === 'block') {
+      throw new HttpError(422, 'MODERATION_BLOCKED', `消息未发送：含${imageVerdict.reason}内容`, {
+        reason: imageVerdict.reason,
+        imageIndex: imageVerdict.imageIndex || null
       });
     }
 

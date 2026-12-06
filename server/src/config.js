@@ -25,6 +25,16 @@ const DEFAULTS = {
   sweepIntervalMs: 60 * 1000,
   // 运营敏感字段访问：需数据分类签核后才可开启（产品决定 Q7）
   opsSensitiveAccess: false,
+  // 内容安全：local = 本地规则适配器（默认）；wechat = 微信 msgSecCheck / imgSecCheck
+  moderationMode: 'local',
+  // 微信内容安全场景值：1 资料 2 评论 3 论坛 4 社交日志
+  moderationScene: 3,
+  moderationTimeoutMs: 3000,
+  // 结构化日志与告警（DEV10 follow-up）：告警默认写数据目录下的 logs/alerts.jsonl
+  logLevel: 'info',
+  alertFile: '',
+  alertWebhookUrl: '',
+  alertWebhookTimeoutMs: 3000,
   // 首次部署引导：仅在没有任何运营账号时创建管理员，之后应清空这两个变量
   opsBootstrapLogin: '',
   opsBootstrapPassword: '',
@@ -55,9 +65,28 @@ function loadConfig(env = process.env, overrides = {}) {
   if (env.OPS_BOOTSTRAP_PASSWORD) cfg.opsBootstrapPassword = String(env.OPS_BOOTSTRAP_PASSWORD);
   if (env.OPS_BOOTSTRAP_NAME) cfg.opsBootstrapName = String(env.OPS_BOOTSTRAP_NAME).trim();
 
+  if (env.MODERATION_MODE) cfg.moderationMode = String(env.MODERATION_MODE).trim().toLowerCase();
+  if (env.MODERATION_SCENE) {
+    const scene = Number(env.MODERATION_SCENE);
+    if (Number.isInteger(scene) && scene >= 1 && scene <= 4) cfg.moderationScene = scene;
+  }
+  if (env.MODERATION_TIMEOUT_MS) {
+    const raw = Number(env.MODERATION_TIMEOUT_MS);
+    // 下限 200ms 防误配成 0 直接全量超时；上限 15s 不超过一次请求的生命周期
+    if (Number.isFinite(raw) && raw > 0) cfg.moderationTimeoutMs = Math.min(15000, Math.max(200, Math.floor(raw)));
+  }
+  if (env.LOG_LEVEL) cfg.logLevel = String(env.LOG_LEVEL).trim().toLowerCase();
+  if (env.ALERT_FILE) cfg.alertFile = path.resolve(env.ALERT_FILE);
+  if (env.ALERT_WEBHOOK_URL) cfg.alertWebhookUrl = String(env.ALERT_WEBHOOK_URL).trim();
+  if (env.ALERT_WEBHOOK_TIMEOUT_MS) {
+    const raw = Number(env.ALERT_WEBHOOK_TIMEOUT_MS);
+    if (Number.isFinite(raw) && raw > 0) cfg.alertWebhookTimeoutMs = Math.min(10000, Math.max(200, Math.floor(raw)));
+  }
+
   Object.assign(cfg, overrides);
   cfg.dbPath = cfg.dbPath || path.join(cfg.dataDir, 'app.db');
   cfg.uploadDir = cfg.uploadDir || path.join(cfg.dataDir, 'uploads');
+  cfg.alertFile = cfg.alertFile || path.join(cfg.dataDir, 'logs', 'alerts.jsonl');
 
   assertSafe(cfg);
   return cfg;
@@ -78,6 +107,12 @@ function assertSafe(cfg) {
     if (!cfg.allowMockAuth) {
       throw new Error('拒绝启动：AUTH_MODE=mock 需同时设置 ALLOW_MOCK_AUTH=1');
     }
+  }
+  if (!['local', 'wechat'].includes(cfg.moderationMode)) {
+    throw new Error(`MODERATION_MODE 只能是 local 或 wechat，当前为 ${cfg.moderationMode}`);
+  }
+  if (!['debug', 'info', 'warn', 'error'].includes(cfg.logLevel)) {
+    throw new Error(`LOG_LEVEL 只能是 debug / info / warn / error，当前为 ${cfg.logLevel}`);
   }
 }
 

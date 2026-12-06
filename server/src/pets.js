@@ -16,6 +16,7 @@
 
 const crypto = require('node:crypto');
 const { HttpError, sendJson, readBody } = require('./http');
+const { isManagedUploadUrl } = require('./safety');
 const { authenticate, newUserId } = require('./auth');
 const { readSealedAddress } = require('./requests');
 
@@ -507,7 +508,12 @@ function registerPets(router, deps) {
       const r = validateWeight(body.weightKg);
       if (!r.ok) fields.weightKg = r.message; else patch.weightKg = r.value;
     }
-    if ('avatarUrl' in body) patch.avatar_url = typeof body.avatarUrl === 'string' ? body.avatarUrl : '';
+    if ('avatarUrl' in body) {
+      // 只接受本机上传目录里的图片地址：外部 URL 与临时路径等于绕过图片机审
+      const url = typeof body.avatarUrl === 'string' ? body.avatarUrl.trim() : '';
+      if (url && !isManagedUploadUrl(url)) fields.avatarUrl = '头像需先上传再引用';
+      else patch.avatar_url = url;
+    }
     if ('visibility' in body) {
       if (!['private', 'community'].includes(body.visibility)) fields.visibility = '可见范围不正确';
       else patch.visibility = body.visibility;

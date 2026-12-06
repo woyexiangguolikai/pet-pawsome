@@ -14,6 +14,8 @@
  */
 
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
 const { HttpError, sendJson, readBody } = require('./http');
 const { authenticate } = require('./auth');
 const { OPS_MEMBERS_DDL } = require('./ops');
@@ -162,6 +164,17 @@ function createLocalProvider() {
   return { name: 'local-rules', check: async (input) => localCheck(input) };
 }
 
+/**
+ * 受管上传路径：只有本机上传目录里的图片才能被机审读取，
+ * 也只有这种形态允许写进 avatar_url。外部 URL、临时文件路径、data: 一律不接受，
+ * 否则「换一张图」就能绕过机审把内容放出去。
+ */
+const MANAGED_UPLOAD = /^\/uploads\/[A-Za-z0-9._-]+\.(png|jpg|jpeg|webp)$/;
+
+function isManagedUploadUrl(url) {
+  return typeof url === 'string' && MANAGED_UPLOAD.test(url);
+}
+
 function withTimeout(promise, ms) {
   let timer;
   const guard = new Promise((_, reject) => {
@@ -178,7 +191,7 @@ function withTimeout(promise, ms) {
 /* ------------------------------ 注册 ------------------------------ */
 
 function registerSafety(router, deps) {
-  const { db, config, nowMs, nowIso, ops } = deps;
+  const { db, config, nowMs, nowIso, ops, logger } = deps;
   db.exec(SCHEMA);
   db.exec(OPS_MEMBERS_DDL); // 与 ops.js 同一份定义，幂等；单独注册本模块时也能用
 
@@ -189,6 +202,98 @@ function registerSafety(router, deps) {
   const localProvider = createLocalProvider();
   // 适配器在调用时解析，便于运行期替换（服务恢复/降级）
   const provider = () => (config.moderation && config.moderation.provider) || localProvider;
+
+  const uploadDir = config.uploadDir || path.join(config.dataDir || '', 'uploads');
+
+  /** 只认上传目录里的直接子文件，读不到就返回 null：不可验证的图片不发布 */
+  function readUpload(url) {
+    if (!isManagedUploadUrl(url)) return null;
+    const name = url.slice('/uploads/'.length);
+    const file = path.join(uploadDir, name);
+    if (!file.startsWith(uploadDir) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return null;
+    const ext = path.extname(name).slice(1).toLowerCase();
+    const contentType = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    return { buffer: fs.readFileSync(file), contentType, name };
+  }
+
+  /** 微信 v2 文本检测必带 openid；本地规则适配器会忽略它 */
+  function openidOf(userId) {
+    if (!userId) return '';
+    try {
+      const row = db.prepare('SELECT openid FROM users WHERE id = ?').get(userId);
+      return (row && row.openid) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  function alertIfPresent(level, code, message, context) {
+    if (logger && typeof logger.alert === 'function') logger.alert(level, code, message, context);
+  }
+
+  /** 适配器调用统一入口：加超时、补 openid，异常原样上抛由调用方决定降级 */
+  function runProvider(kind, { text = '', images = [], userId = null } = {}) {
+    return withTimeout(
+      Promise.resolve().then(() => provider().check({
+        kind, text, images, openid: openidOf(userId)
+      })),
+      cfg.timeoutMs
+    );
+  }
+
+  function toVerdict(verdict) {
+    if (verdict && verdict.verdict === 'pass') return { blocked: false };
+    return {
+      blocked: true,
+      reason: (verdict && verdict.reason) || '其他',
+      label: (verdict && verdict.label) || null,
+      needsReview: Boolean(verdict && verdict.needsReview),
+      imageIndex: (verdict && verdict.imageIndex) || null
+    };
+  }
+
+  /**
+   * 文本检测（供除帖子/评论之外的入口复用：评价、会话消息、昵称）。
+   * 检测不可用一律 503，不静默放行 —— 未检测内容不进入公开面。
+   */
+  async function checkText({ text = '', userId = null, kind = 'comment' } = {}) {
+    if (!String(text || '').trim()) return { blocked: false };
+    try {
+      return toVerdict(await runProvider(kind, { text, userId }));
+    } catch (err) {
+      alertIfPresent('error', 'MODERATION_UNAVAILABLE', '文本检测不可用，已拒绝写入', {
+        kind, code: (err && err.code) || 'FAILED'
+      });
+      throw new HttpError(503, 'MODERATION_UNAVAILABLE', '内容检测暂不可用，请稍后重试');
+    }
+  }
+
+  /**
+   * 图片检测（原始字节）。本地规则适配器没有字节级能力，返回 pass；
+   * 一旦切到微信适配器，检测失败即 503，调用方必须在落盘/发布之前调用。
+   */
+  async function checkImage({ buffer, contentType, filename, userId = null, kind = 'avatar' } = {}) {
+    const active = provider();
+    if (typeof active.checkImage !== 'function') return { blocked: false };
+    try {
+      const verdict = await withTimeout(
+        Promise.resolve().then(() => active.checkImage({ buffer, contentType, filename, kind, openid: openidOf(userId) })),
+        cfg.timeoutMs
+      );
+      return toVerdict(verdict);
+    } catch (err) {
+      // 格式/体积不在机审支持范围内：明确告诉用户换图，而不是笼统报「服务不可用」
+      if (err && (err.code === 'IMAGE_UNSUPPORTED' || err.code === 'IMAGE_TOO_LARGE')) {
+        throw new HttpError(422, 'IMAGE_UNSUPPORTED', '请上传 1MB 以内的 JPG 或 PNG 图片', {
+          reason: err.code === 'IMAGE_TOO_LARGE' ? '图片过大' : '图片格式不支持'
+        });
+      }
+      alertIfPresent('error', 'MODERATION_UNAVAILABLE', '图片检测不可用，已拒绝写入', {
+        kind, code: (err && err.code) || 'FAILED'
+      });
+      throw new HttpError(503, 'MODERATION_UNAVAILABLE', '图片检测暂不可用，请稍后重试');
+    }
+  }
 
   // users 表加隐藏标记（注销回执不是删除，但要对他人不可见）
   const userCols = db.prepare("PRAGMA table_info('users')").all().map((c) => c.name);
@@ -267,12 +372,11 @@ function registerSafety(router, deps) {
     job.attempts += 1;
     let verdict;
     try {
-      verdict = await withTimeout(
-        Promise.resolve().then(() => provider().check({
-          kind: item.kind, text: item.text, images: parseImages(item.images)
-        })),
-        cfg.timeoutMs
-      );
+      verdict = await runProvider(item.kind, {
+        text: item.text,
+        images: parseImages(item.images),
+        userId: item.author_id
+      });
     } catch (err) {
       // 版本已变：旧结果作废，不发布旧内容
       const fresh = db.prepare('SELECT * FROM content_items WHERE id = ?').get(item.id);
@@ -294,6 +398,15 @@ function registerSafety(router, deps) {
       );
       db.prepare("UPDATE content_items SET status = ? WHERE id = ? AND version = ?")
         .run(exhausted ? 'unavailable' : 'pending', item.id, job.content_version);
+      if (exhausted) {
+        // 告警只带内容 ID 与错误码，不带正文、不带图片地址
+        alertIfPresent('error', 'MODERATION_EXHAUSTED', '内容检测连续失败，内容保持未发布', {
+          contentId: item.id,
+          kind: item.kind,
+          attempts: job.attempts,
+          errorCode: err.code || 'FAILED'
+        });
+      }
       return exhausted ? 'exhausted' : 'retry';
     }
 
@@ -813,32 +926,72 @@ function registerSafety(router, deps) {
 
   /**
    * 资料保存前调用：命中即拒绝写入（旧值天然保留），并记录处置状态。
-   * 若旧昵称本身已被处置，前台显示系统默认值。
+   * 昵称与简介都会公开展示，两者都必须过同一条检测；检测不可用则不保存。
    */
-  function guardProfile(user, patch) {
-    if (!('nickname' in patch)) return null;
-    const verdict = localCheck({ kind: 'profile', text: patch.nickname, images: [] });
-    if (verdict.verdict === 'pass') {
-      db.prepare('INSERT INTO profile_versions (id, user_id, field, value, status, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(`pv_${crypto.randomBytes(5).toString('hex')}`, user.id, 'nickname', patch.nickname, 'compliant', nowIso());
-      return null;
-    }
-    db.prepare('INSERT INTO profile_versions (id, user_id, field, value, status, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(`pv_${crypto.randomBytes(5).toString('hex')}`, user.id, 'nickname', patch.nickname, 'violation', nowIso());
+  const GUARDED_PROFILE_FIELDS = { nickname: '昵称', bio: '个人简介' };
 
-    const stored = db.prepare('SELECT nickname FROM users WHERE id = ?').get(user.id).nickname || '';
-    const storedBad = localCheck({ kind: 'profile', text: stored, images: [] }).verdict === 'block';
-    return {
-      status: 422,
-      code: 'MODERATION_BLOCKED',
-      message: '昵称未通过审核，已保留上一版本',
-      fields: { nickname: `昵称含${verdict.reason}内容` },
-      effectiveNickname: storedBad ? DEFAULT_NICKNAME : stored
-    };
+  async function guardProfile(user, patch) {
+    const targets = Object.keys(GUARDED_PROFILE_FIELDS).filter(
+      (field) => field in patch && String(patch[field] || '').trim()
+    );
+    if (!targets.length) return null;
+
+    for (const field of targets) {
+      const value = String(patch[field] || '').trim();
+      const label = GUARDED_PROFILE_FIELDS[field];
+      let verdict;
+      try {
+        verdict = await runProvider('profile', { text: value, userId: user.id });
+      } catch (err) {
+        alertIfPresent('error', 'MODERATION_UNAVAILABLE', '资料检测不可用，已拒绝写入', {
+          kind: 'profile', field, code: (err && err.code) || 'FAILED'
+        });
+        throw new HttpError(503, 'MODERATION_UNAVAILABLE', `${label}检测暂不可用，请稍后重试`);
+      }
+
+      const passed = Boolean(verdict && verdict.verdict === 'pass');
+      db.prepare('INSERT INTO profile_versions (id, user_id, field, value, status, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(`pv_${crypto.randomBytes(5).toString('hex')}`, user.id, field, value, passed ? 'compliant' : 'violation', nowIso());
+      if (passed) continue;
+
+      const reason = (verdict && verdict.reason) || '其他';
+      const out = {
+        status: 422,
+        code: 'MODERATION_BLOCKED',
+        message: `${label}未通过审核，已保留上一版本`,
+        fields: { [field]: `${label}含${reason}内容` }
+      };
+      if (field === 'nickname') {
+        // 旧昵称只用于「显示兜底」，不再打一次远端：它若已被处置，前台显示系统默认值
+        const stored = db.prepare('SELECT nickname FROM users WHERE id = ?').get(user.id).nickname || '';
+        const storedBad = localCheck({ kind: 'profile', text: stored, images: [] }).verdict === 'block';
+        out.effectiveNickname = storedBad ? DEFAULT_NICKNAME : stored;
+      }
+      return out;
+    }
+    return null;
   }
 
   // createContent 供 #3 的社区模块复用同一条检测流水线（帖子/评论）
-  return { sweep, guardProfile, isOps, assertPublishAllowed, createContent };
+  return {
+    sweep,
+    guardProfile,
+    isOps,
+    assertPublishAllowed,
+    createContent,
+    checkText,
+    checkImage,
+    readUpload
+  };
 }
 
-module.exports = { registerSafety, createLocalProvider, localCheck, REASONS, RETRY_PLAN, MAX_ATTEMPTS };
+module.exports = {
+  registerSafety,
+  createLocalProvider,
+  localCheck,
+  isManagedUploadUrl,
+  MANAGED_UPLOAD,
+  REASONS,
+  RETRY_PLAN,
+  MAX_ATTEMPTS
+};
