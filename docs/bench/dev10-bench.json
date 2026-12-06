@@ -1,0 +1,77 @@
+{
+  "at": "2026-12-06T05:32:10.588Z",
+  "node": "v22.23.4",
+  "platform": "win32 10.0.26300 x64",
+  "cpus": 16,
+  "seed": {
+    "users": 70,
+    "posts": 180,
+    "requests": 120
+  },
+  "threshold": {
+    "p95Ms": 2000,
+    "source": "PRD 10.1 接口响应 P95 ≤ 2s（不含网络与渲染）"
+  },
+  "results": [
+    {
+      "scenario": "GET /api/community/feed（首屏 20 条）",
+      "samples": 120,
+      "concurrency": 8,
+      "errors": 0,
+      "p50Ms": 30.9,
+      "p95Ms": 42.5,
+      "p99Ms": 49.3,
+      "maxMs": 49.3,
+      "throughputRps": 245.4,
+      "withinP95": true
+    },
+    {
+      "scenario": "GET /api/services/requests（大厅 20 条）",
+      "samples": 120,
+      "concurrency": 8,
+      "errors": 0,
+      "p50Ms": 8.2,
+      "p95Ms": 9.9,
+      "p99Ms": 10.8,
+      "maxMs": 11.4,
+      "throughputRps": 957,
+      "withinP95": true
+    },
+    {
+      "scenario": "GET /api/orders/:id（订单详情）",
+      "samples": 120,
+      "concurrency": 8,
+      "errors": 0,
+      "p50Ms": 6,
+      "p95Ms": 9.6,
+      "p99Ms": 9.9,
+      "maxMs": 10.3,
+      "throughputRps": 1263.9,
+      "withinP95": true
+    },
+    {
+      "scenario": "GET /api/my/requests（我发布的）",
+      "samples": 120,
+      "concurrency": 8,
+      "errors": 0,
+      "p50Ms": 4.5,
+      "p95Ms": 8.6,
+      "p99Ms": 8.8,
+      "maxMs": 8.8,
+      "throughputRps": 1627.5,
+      "withinP95": true
+    },
+    {
+      "scenario": "POST /api/orders/:id/messages（写路径）",
+      "samples": 120,
+      "concurrency": 8,
+      "errors": 0,
+      "p50Ms": 45.6,
+      "p95Ms": 50.1,
+      "p99Ms": 50.1,
+      "maxMs": 50.1,
+      "throughputRps": 173.5,
+      "withinP95": true
+    }
+  ]
+}

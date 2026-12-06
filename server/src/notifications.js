@@ -163,7 +163,7 @@ const KINDS = {
   deworm: { column: 'next_deworm_at', label: '驱虫', type: 'reminder_deworm' }
 };
 
-function registerNotifications(router, { db, config, nowMs, nowIso, wechatSend }) {
+function registerNotifications(router, { db, config, nowMs, nowIso, wechatSend, analytics }) {
   db.exec(SCHEMA);
   ensureColumn('notifications', 'dedupe_key', 'dedupe_key TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_notify_dedupe ON notifications(dedupe_key) WHERE dedupe_key IS NOT NULL');
@@ -241,6 +241,15 @@ function registerNotifications(router, { db, config, nowMs, nowIso, wechatSend }
       relatedId || null,
       nowIso()
     );
+
+    // DEV10：真实/模拟通道的发送结果都留一条事件；不记模板内容与接收人 openid
+    if (analytics && channel === 'wechat') {
+      analytics.record('reminder_send_result', {
+        reminder_type: templateKey,
+        result_code: simulated ? 'sent_simulated' : (outcome === 'sent' ? 'sent' : `${outcome}_${reason || 'unknown'}`),
+        channel: 'wechat'
+      }, { userId, objectType: 'notification', objectId: relatedId || null });
+    }
   }
 
   function grantsOf(userId, templateKey) {
@@ -491,6 +500,15 @@ function registerNotifications(router, { db, config, nowMs, nowIso, wechatSend }
       db.prepare('UPDATE reminder_tasks SET status = ?, sent_at = ?, updated_at = ? WHERE id = ?')
         .run(status, now, now, task.id);
       if (status === 'sent') result.sent += 1; else result.failed += 1;
+      // DEV10：站内提醒的到点处理结果（节点 7/1 天、任务类型），与微信通道结果分开记
+      if (analytics) {
+        analytics.record('reminder_send_result', {
+          reminder_type: task.kind,
+          node: String(task.node),
+          result_code: status,
+          channel: 'inapp'
+        }, { userId: task.user_id, objectType: 'pet', objectId: task.pet_id });
+      }
     }
 
     result.outbox = await flushOutbox();
@@ -640,6 +658,10 @@ function registerNotifications(router, { db, config, nowMs, nowIso, wechatSend }
     const quota = db.prepare(
       "SELECT COALESCE(SUM(quota), 0) AS q FROM subscription_grants WHERE user_id = ? AND template_key = ? AND status = 'accepted'"
     ).get(user.id, key).q;
+    ctx.track('reminder_authorize_result', {
+      reminder_type: key,
+      result: accepted ? 'accept' : 'reject'
+    }, { userId: user.id, objectType: 'subscription', objectId: key });
     sendJson(ctx.res, 200, { ok: true, templateKey: key, status: accepted ? 'accepted' : 'rejected', quota });
   });
 

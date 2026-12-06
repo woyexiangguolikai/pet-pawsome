@@ -23,6 +23,7 @@ const { registerRequests } = require('./requests');
 const { registerFulfillment } = require('./fulfillment');
 const { registerNotifications } = require('./notifications');
 const { registerOps } = require('./ops');
+const { registerAnalyticsRoutes, createAnalytics } = require('./analytics');
 
 const IMAGE_SIGNATURES = [
   { ext: 'png', test: (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
@@ -55,6 +56,9 @@ function createApp(overrides = {}) {
   };
   const nowMs = () => clock();
   const nowIso = () => new Date(nowMs()).toISOString();
+
+  // DEV10：关键埋点实例。路由入口在派发处注入 ctx.track，内部任务用 analytics.record
+  const analytics = createAnalytics({ db, nowIso });
 
   /* ----------------------------- 路由 ----------------------------- */
 
@@ -105,6 +109,11 @@ function createApp(overrides = {}) {
       return { isNew: true, user, session };
     });
 
+    ctx.track('login_success', {
+      login_method: config.authMode === 'mock' ? 'mock' : 'wechat',
+      is_new: result.isNew
+    }, { userId: result.user.id });
+
     sendJson(ctx.res, 200, {
       token: result.session.token,
       expiresAt: result.session.expiresAt,
@@ -130,12 +139,16 @@ function createApp(overrides = {}) {
     config,
     nowMs,
     nowIso,
+    analytics,
     // 测试与本地取证可注入发送器，默认走微信适配器（mock 模式只模拟，不触网）
     wechatSend: typeof overrides.wechatSend === 'function' ? overrides.wechatSend : createWechatSender(config, db)
   });
 
   // DEV09：运营鉴权、统一工单、处置回执与审计（表结构与路由见 ops.js）
   const ops = registerOps(router, { db, config, nowMs, nowIso, notifications });
+
+  // DEV10：关键埋点（PRD 12.1/12.2）。事件名与属性走白名单，值级脱敏，见 analytics.js
+  registerAnalyticsRoutes(router, { db, analytics, staffOf: ops.staffOf });
 
   // DEV08：内容安全、举报、拉黑与注销（路由与表结构见 safety.js）
   const safety = registerSafety(router, { db, config, nowMs, nowIso, ops });
@@ -310,7 +323,14 @@ function createApp(overrides = {}) {
         throw new HttpError(404, 'NOT_FOUND', '接口不存在');
       }
 
-      await hit.handler({ req, res, params: hit.params, query: url.searchParams });
+      await hit.handler({
+        req,
+        res,
+        params: hit.params,
+        query: url.searchParams,
+        // 埋点入口：事件名与属性都过白名单，失败不影响主流程
+        track: (name, props, meta) => analytics.track(req, name, props, meta)
+      });
     } catch (err) {
       if (!(err instanceof HttpError) && !(err instanceof WxAuthError)) {
         // 不打印请求体，避免把 code / token 写进日志

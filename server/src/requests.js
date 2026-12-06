@@ -27,6 +27,17 @@ const { authenticate } = require('./auth');
 const { createAddressAccess } = require('./address-access');
 
 const SERVICE_TYPES = { dog_walking: '遛狗', cat_feeding: '上门喂食' };
+
+/** 埋点只记价格区间，不记具体金额（PRD 12.1 最小化） */
+function priceBand(cents) {
+  const yuan = Math.round(Number(cents || 0) / 100);
+  if (yuan < 30) return 'lt_30';
+  if (yuan < 50) return '30_49';
+  if (yuan < 80) return '50_79';
+  if (yuan < 120) return '80_119';
+  return 'gte_120';
+}
+
 const DOG_SIZES = ['小型', '中型', '大型'];
 const DISTRICTS = ['青秀区', '兴宁区', '江南区', '西乡塘区', '良庆区', '邕宁区', '武鸣区'];
 const FOREIGN_CITIES = [
@@ -381,6 +392,10 @@ function registerRequests(router, { db, tx, config, nowMs, nowIso, notifications
     const body = await readBody(ctx.req);
     const parsed = validatePublish(body);
     if (parsed.fields) {
+      ctx.track('request_publish_fail', {
+        service_type: typeof body.serviceType === 'string' ? body.serviceType : 'unknown',
+        fail_code: 'VALIDATION_FAILED'
+      }, { userId: user.id });
       throw new HttpError(400, 'VALIDATION_FAILED', '需求填写有误，请检查后重试', parsed.fields);
     }
     const v = parsed.value;
@@ -417,6 +432,12 @@ function registerRequests(router, { db, tx, config, nowMs, nowIso, notifications
       );
       recordEvent(id, 'published', user.id, null, { serviceType: v.serviceType });
     });
+
+    ctx.track('request_publish_success', {
+      service_type: v.serviceType,
+      district: v.district,
+      price_band: priceBand(v.priceCents)
+    }, { userId: user.id, objectType: 'request', objectId: id });
 
     sendJson(ctx.res, 201, { request: ownerView(loadRequest(id)) });
   });
@@ -535,6 +556,9 @@ function registerRequests(router, { db, tx, config, nowMs, nowIso, notifications
     });
 
     const app = db.prepare('SELECT * FROM request_apps WHERE id = ?').get(appId);
+    ctx.track('application_submit_success', {
+      response_seconds: Math.max(0, Math.round((nowMs() - Date.parse(row.created_at)) / 1000))
+    }, { userId: user.id, objectType: 'request', objectId: row.id });
     sendJson(ctx.res, 201, {
       application: {
         id: app.id,
@@ -730,6 +754,17 @@ function registerRequests(router, { db, tx, config, nowMs, nowIso, notifications
       return { providerId: application.applicant_id, rejected: losers.length };
     });
 
+    const appTotal = db.prepare(
+      "SELECT COUNT(*) AS c FROM request_apps WHERE request_id = ? AND status != 'withdrawn'"
+    ).get(row.id).c;
+    ctx.track('provider_select_success', {
+      application_count: appTotal,
+      publish_seconds: Math.max(0, Math.round((nowMs() - Date.parse(row.created_at)) / 1000))
+    }, { userId: user.id, objectType: 'request', objectId: row.id });
+    ctx.track('request_state_change', {
+      from_state: 'open', to_state: 'confirmed', actor_role: 'owner'
+    }, { userId: user.id, objectType: 'request', objectId: row.id });
+
     sendJson(ctx.res, 200, {
       request: ownerView(loadRequest(row.id)),
       selectedProviderId: result.providerId,
@@ -792,6 +827,9 @@ function registerRequests(router, { db, tx, config, nowMs, nowIso, notifications
       ).run(nowIso(), row.id);
       recordEvent(row.id, 'closed', user.id, null, {});
     });
+    ctx.track('request_state_change', {
+      from_state: 'open', to_state: 'cancelled', actor_role: 'owner'
+    }, { userId: user.id, objectType: 'request', objectId: row.id });
     sendJson(ctx.res, 200, { request: ownerView(loadRequest(row.id)) });
   });
 

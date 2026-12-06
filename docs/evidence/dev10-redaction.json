@@ -1,0 +1,73 @@
+{
+  "at": "2026-12-06T05:32:37.212Z",
+  "node": "v22.23.4",
+  "platform": "win32 10.0.26300",
+  "sentinels": [
+    "详细地址",
+    "健康原文",
+    "手机号",
+    "所有者令牌",
+    "接单方令牌",
+    "运营令牌"
+  ],
+  "tables": [
+    {
+      "table": "analytics_events",
+      "rows": 13,
+      "hits": []
+    },
+    {
+      "table": "ops_access_log",
+      "rows": 3,
+      "hits": []
+    },
+    {
+      "table": "ops_audit_log",
+      "rows": 5,
+      "hits": []
+    },
+    {
+      "table": "ops_case_events",
+      "rows": 7,
+      "hits": []
+    },
+    {
+      "table": "ops_decisions",
+      "rows": 2,
+      "hits": []
+    },
+    {
+      "table": "notification_deliveries",
+      "rows": 1,
+      "hits": []
+    },
+    {
+      "table": "notifications",
+      "rows": 11,
+      "hits": []
+    },
+    {
+      "table": "request_events",
+      "rows": 3,
+      "hits": []
+    },
+    {
+      "table": "order_events",
+      "rows": 1,
+      "hits": []
+    }
+  ],
+  "docs": [
+    {
+      "file": "docs/bench/dev10-bench.json",
+      "hits": []
+    },
+    {
+      "file": "docs/evidence/dev10-redaction.json",
+      "hits": []
+    }
+  ],
+  "hits": [],
+  "pass": true,
+  "note": "扫描对象是本地实例写库后的日志/审计/事件表，以及 docs 下的证据文档；不含 stdout 与反代日志（需部署环境采集）。"
+}

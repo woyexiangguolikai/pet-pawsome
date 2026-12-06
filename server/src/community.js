@@ -204,6 +204,12 @@ function registerCommunity(router, { db, config, nowMs, nowIso, safety }) {
 
     if (item.status === 'blocked') {
       // 与 #8 一致：整帖不发布、给出原因类别与申诉入口，不暴露规则细节
+      ctx.track('post_publish_fail', {
+        image_count: images.length,
+        topic_count: slugs.length,
+        fail_code: 'MODERATION_BLOCKED',
+        review_result: item.block_reason || ''
+      }, { userId: user.id, objectType: 'post', objectId: item.id });
       throw new HttpError(422, 'MODERATION_BLOCKED', '发布未通过', {
         reason: item.block_reason,
         imageIndex: item.block_index,
@@ -217,6 +223,11 @@ function registerCommunity(router, { db, config, nowMs, nowIso, safety }) {
 
     const fresh = loadPost(item.id);
     const view = postView(fresh, user.id);
+    ctx.track('post_publish_success', {
+      image_count: images.length,
+      topic_count: slugs.length,
+      review_state: fresh.status
+    }, { userId: user.id, objectType: 'post', objectId: fresh.id });
     sendJson(ctx.res, 201, {
       post: view,
       // 审核中的帖子只对作者可见，不进入信息流（#8 的 pending / unavailable）
@@ -263,6 +274,13 @@ function registerCommunity(router, { db, config, nowMs, nowIso, safety }) {
     const rows = feedRows({ ...opts, cursor, limit });
     const items = rows.map((r) => postView(r, opts.viewerId));
     const last = items[items.length - 1];
+    // DEV10：只记首屏曝光（翻页不重复计），字段仅类型与条数
+    if (!cursor) {
+      ctx.track('feed_view', {
+        feed_type: opts.tab === 'follow' ? 'follow' : (opts.topic ? 'topic' : 'recommend'),
+        item_count: items.length
+      }, { userId: opts.viewerId || null });
+    }
     sendJson(ctx.res, 200, {
       items,
       nextCursor: items.length === limit && last ? `${last.createdAt}|${last.id}` : null
@@ -345,6 +363,7 @@ function registerCommunity(router, { db, config, nowMs, nowIso, safety }) {
     const post = requirePublished(ctx.params.id);
     const liked = toggle('post_likes', post.id, user.id);
     const { likeCount } = countsOf(post.id, user.id);
+    ctx.track('post_interaction', { interaction_type: 'like', target_type: 'post' }, { userId: user.id, objectType: 'post', objectId: post.id });
     sendJson(ctx.res, 200, { liked, likeCount, postId: post.id });
   });
 
@@ -353,6 +372,7 @@ function registerCommunity(router, { db, config, nowMs, nowIso, safety }) {
     const post = requirePublished(ctx.params.id);
     const favorited = toggle('post_favorites', post.id, user.id);
     const { favoriteCount } = countsOf(post.id, user.id);
+    ctx.track('post_interaction', { interaction_type: 'favorite', target_type: 'post' }, { userId: user.id, objectType: 'post', objectId: post.id });
     sendJson(ctx.res, 200, { favorited, favoriteCount, postId: post.id });
   });
 
@@ -383,6 +403,7 @@ function registerCommunity(router, { db, config, nowMs, nowIso, safety }) {
       db.prepare('INSERT INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)').run(user.id, target.id, nowIso());
     }
     const followers = db.prepare('SELECT COUNT(*) AS c FROM follows WHERE followee_id = ?').get(target.id).c;
+    ctx.track('post_interaction', { interaction_type: 'follow', target_type: 'user' }, { userId: user.id, objectType: 'user', objectId: target.id });
     sendJson(ctx.res, 200, { following: !hit, followerCount: followers, userId: target.id });
   });
 
@@ -458,6 +479,7 @@ function registerCommunity(router, { db, config, nowMs, nowIso, safety }) {
       .run(rootId, depth, parent ? parent.id : null, item.id);
 
     const fresh = db.prepare('SELECT * FROM content_items WHERE id = ?').get(item.id);
+    ctx.track('post_interaction', { interaction_type: 'comment', target_type: 'post' }, { userId: user.id, objectType: 'post', objectId: post.id });
     sendJson(ctx.res, 201, {
       comment: commentView(fresh, post.author_id, user.id),
       pending: fresh.status !== 'published'

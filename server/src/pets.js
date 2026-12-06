@@ -226,6 +226,12 @@ function validatePetName(input) {
   return { ok: true, value: v };
 }
 
+/** 埋点来源只收短枚举，防止把整段 URL 或参数带进来 */
+function cleanSource(v) {
+  const s = typeof v === 'string' ? v.trim() : '';
+  return ['feed', 'mine', 'deep_link', 'message', 'order'].includes(s) ? s : 'unknown';
+}
+
 function envFlag(v) {
   return v === true || v === '1' || v === 'true';
 }
@@ -439,6 +445,12 @@ function registerPets(router, deps) {
     });
 
     const row = db.prepare('SELECT * FROM pets WHERE id = ?').get(id);
+    // DEV10：字段完成度按档案必填项计，不含姓名本身
+    const filled = [breed, birthday, weight.value].filter((x) => x !== null && x !== '' && x !== undefined).length;
+    ctx.track('pet_create_success', {
+      species,
+      field_completeness: Number((filled / 3).toFixed(2))
+    }, { userId: user.id, objectType: 'pet', objectId: id });
     sendJson(ctx.res, 201, { pet: toPet(row), activeCount: countActive(user.id), limit: ACTIVE_LIMIT });
   });
 
@@ -663,6 +675,10 @@ function registerPets(router, deps) {
     db.prepare('UPDATE pets SET visibility = ?, updated_at = ?, version = version + 1 WHERE id = ?')
       .run(body.visibility, nowIso(), pet.id);
     const row = db.prepare('SELECT * FROM pets WHERE id = ?').get(pet.id);
+    ctx.track('pet_visibility_change', {
+      from_visibility: pet.visibility,
+      to_visibility: body.visibility
+    }, { userId: user.id, objectType: 'pet', objectId: pet.id });
     // 关闭社区展示时，提示仍生效的本单授权，并提供立即撤回
     const grants = db.prepare(
       `SELECT g.order_id AS orderId, g.pet_id AS petId, o.provider_id AS providerId, o.status
@@ -717,6 +733,11 @@ function registerPets(router, deps) {
         : reqRow.address;
       payload.pet = pet ? { id: pet.id, birthday: pet.birthday, weightKg: pet.weight_kg } : null;
     }
+    ctx.track('request_detail_view', {
+      service_type: reqRow.service_type,
+      source: cleanSource(ctx.query.get('from')),
+      request_state: reqRow.status
+    }, { userId: user.id, objectType: 'request', objectId: reqRow.id });
     sendJson(ctx.res, 200, { request: payload, viewer: isOwner ? 'owner' : 'applicant' });
   });
 

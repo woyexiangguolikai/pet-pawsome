@@ -22,7 +22,7 @@ server/                 Node.js API（零外部依赖：node:http + node:sqlite�
 ops/                    运营控制台（原生 JS，无构建，由 API 同源提供 /ops）
 test/client/            小程序页面逻辑测试（自建 wx / Page 桩）
 scripts/                小程序静态校验、离线布局预览
-docs/                   验收记录、布局截图
+docs/                   验收记录、布局截图、性能与脱敏报告
 output/prototype/       冻结的原型（只读，不参与构建）
 ```
 
@@ -76,6 +76,15 @@ OPS_SENSITIVE_ACCESS=1 npm run dev
 - 处置后当事人只看到结论与处理人，看不到举报人；每次调阅（含拒绝）都进审计。
 - 验收口径见 `docs/验收-DEV09.md`。
 
+### 埋点（#10）
+
+关键埋点由服务端落库（`analytics_events`），事件名与属性走白名单，值级兜底脱敏：
+
+- 通用字段从请求头取短枚举：`x-page-id`、`x-source`、`x-app-version`、`x-device-os`、`x-city-code`、`x-anon-id`，非法或超长留空。
+- 不记录私信正文、举报/申诉说明、健康原文、详细地址、openid；业务对象只记类型与 ID。
+- 运营只读查询：`GET /api/ops/analytics/summary?days=7`、`GET /api/ops/analytics/events?name=...`（非运营 403）。
+- 事件清单与未接项见 `docs/验收-DEV10.md` 第 4.1 节。
+
 ### 打开小程序
 
 1. 微信开发者工具 → 导入项目 → 选择 `miniprogram/` 目录。
@@ -91,7 +100,11 @@ npm run check        # 小程序静态校验：页面/TabBar 完整性、事件�
 npm test             # 全量自动化测试（接口验收 + 页面逻辑）
 npm run verify       # check + test
 npm run preview:shoot  # 375px 离线布局预览 + 截图 + 横向溢出检查
+node scripts/bench/dev10-bench.js      # 接口性能基准（p50/p95/p99，默认 200 次/场景，并发 10）
+node scripts/audit/dev10-redaction.js  # 脱敏自检：日志/审计/事件表的哨兵值扫描
 ```
+
+390px 预览：`PREVIEW_WIDTH=390 PREVIEW_SUFFIX=-390 PREVIEW_REPORT=layout-report-dev10-390.json node scripts/preview/shoot.js`。
 
 `scripts/preview/` 是**离线布局预览**：把 WXML/WXSS 转译成 HTML 渲染，用于在没有 AppID、
 无法启动模拟器时检查排版与溢出。它不执行页面逻辑，**不能替代开发者工具或真机验收**。
