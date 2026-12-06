@@ -498,6 +498,10 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso, notifications, ops
       notify(other, 'order_started', current.id, { orderId: current.id }, `order:${current.id}:started:${other}`);
     });
 
+    ctx.track('request_state_change', {
+      from_state: 'confirmed', to_state: 'in_progress',
+      actor_role: row.owner_id === user.id ? 'owner' : 'provider'
+    }, { userId: user.id, objectType: 'order', objectId: row.id });
     sendJson(ctx.res, 200, { order: orderView(loadOrder(row.id), user.id), replayed: false });
   });
 
@@ -566,6 +570,10 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso, notifications, ops
       return fresh;
     });
 
+    ctx.track('request_state_change', {
+      from_state: 'in_progress', to_state: 'completed',
+      actor_role: done.owner_id === user.id ? 'owner' : 'provider'
+    }, { userId: user.id, objectType: 'order', objectId: done.id });
     sendJson(ctx.res, 200, { order: orderView(done, user.id) });
   });
 
@@ -671,7 +679,11 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso, notifications, ops
       if (fresh.selected_provider_id) notify(fresh.selected_provider_id, 'order_cancelled', current.id, { orderId: current.id }, `order:${current.id}:cancelled:${fresh.selected_provider_id}`);
       return fresh;
     });
-
+    ctx.track('request_state_change', {
+      from_state: row.status, to_state: 'cancelled',
+      actor_role: row.owner_id === user.id ? 'owner' : 'provider',
+      reason_code: 'mutual_consent'
+    }, { userId: user.id, objectType: 'order', objectId: done.id });
     sendJson(ctx.res, 200, { order: orderView(done, user.id) });
   });
 
@@ -799,6 +811,11 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso, notifications, ops
       notify(revieweeId, 'review_received', row.id, { orderId: row.id, reviewId: id }, `review:${id}:received`);
     });
 
+    ctx.track('review_submit_success', {
+      rating: parsed.value.overall,
+      dimensions: Array.isArray(parsed.value.scores) ? parsed.value.scores.length : 0,
+      cancelled: outcome === 'cancelled'
+    }, { userId: user.id, objectType: 'order', objectId: row.id });
     sendJson(ctx.res, 201, { review: reviewView(db.prepare('SELECT * FROM order_reviews WHERE id = ?').get(id), user.id), reviewState: reviewState(row, user.id) });
   });
 
@@ -914,6 +931,8 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso, notifications, ops
 
     // 进运营队列：一条申诉一张工单；重复提交在事务前已被 409 挡住
     if (ops) ops.caseFromAppeal({ appealId, reviewId: review.id, appellantId: user.id });
+    // 申诉说明不落事件：只记「自由文本」这一类型，正文留在申诉单里按工单权限读取
+    ctx.track('review_appeal_submit', { reason_type: 'free_text' }, { userId: user.id, objectType: 'review', objectId: review.id });
 
     sendJson(ctx.res, 201, {
       ok: true,

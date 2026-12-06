@@ -761,6 +761,10 @@ flowchart TD
 | review_submit_success | 评价提交成功 | 评分、维度、是否取消单 | 评价率、好评率 |
 | review_appeal_submit | 评价申诉提交 | 原因类型 | 申诉处理情况 |
 
+**实现说明（DEV10）**：21 条事件中 19 条由服务端在业务写点落库（白名单与脱敏见 `server/src/analytics.js`）；
+`post_publish_start`、`request_publish_start` 属页面进入事件，待客户端上报通道，本期未接。
+事件不记录正文、健康原文、详细地址、联系方式与 openid，核对结果见 `docs/验收-DEV10.md` 第 4 节。
+
 ### 12.3 漏斗与指标口径
 
 - 社区发帖漏斗：进入编辑页 → 提交审核 → 审核通过 → 获得首个互动；按用户、帖子分别统计。

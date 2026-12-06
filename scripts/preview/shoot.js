@@ -7,6 +7,9 @@
  *
  * 环境变量：
  *   PREVIEW_FILTER=13,15   只处理文件名包含任一关键词的页面（报告另存，不覆盖基线）
+ *   PREVIEW_WIDTH=390      视口宽度（默认 375）
+ *   PREVIEW_SUFFIX=-390    截图文件名后缀，避免覆盖基线图
+ *   PREVIEW_REPORT=xxx.json 报告文件名
  */
 
 const fs = require('node:fs');
@@ -16,8 +19,9 @@ const { Browser } = require('../../tools/cdp.js');
 const ROOT = path.resolve(__dirname, '..', '..');
 const PREVIEW = path.join(ROOT, 'docs', 'preview');
 const SHOTS = path.join(ROOT, 'docs', 'screenshots');
-const WIDTH = 375;
-const HEIGHT = 812;
+const WIDTH = Number(process.env.PREVIEW_WIDTH || 375);
+const HEIGHT = Number(process.env.PREVIEW_HEIGHT || 812);
+const SUFFIX = process.env.PREVIEW_SUFFIX || '';
 
 const FILTER = (process.env.PREVIEW_FILTER || '')
   .split(',')
@@ -72,7 +76,7 @@ const MEASURE = `(() => {
     const width = await session.evaluate('return document.documentElement.scrollWidth');
     const height = await session.evaluate('return document.documentElement.scrollHeight');
     const reach = await session.evaluate(`return ${MEASURE}`);
-    const shot = path.join(SHOTS, file.replace('.html', '.png'));
+    const shot = path.join(SHOTS, file.replace('.html', `${SUFFIX}.png`));
     await session.screenshot(shot);
     const blocked = reach.clearance !== null && reach.clearance < 0;
     report.push({
@@ -94,7 +98,7 @@ const MEASURE = `(() => {
   await browser.stop();
 
   fs.mkdirSync(SHOTS, { recursive: true });
-  const name = FILTER.length ? 'layout-report-r1.json' : 'layout-report.json';
+  const name = process.env.PREVIEW_REPORT || (FILTER.length ? 'layout-report-r1.json' : 'layout-report.json');
   fs.writeFileSync(path.join(SHOTS, name), JSON.stringify({ width: WIDTH, height: HEIGHT, dpr: 2, pages: report }, null, 2));
 
   let bad = 0;

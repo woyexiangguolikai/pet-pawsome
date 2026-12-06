@@ -528,6 +528,11 @@ function registerSafety(router, deps) {
 
     // 进运营队列：举报与工单一对一，重复补证不会新建工单
     if (ops) ops.caseFromReport({ id, reporter_id: user.id, target_type: body.targetType, target_id: body.targetId, reason: body.reason });
+    // DEV10：只记对象类型与原因码；举报说明属于自由文本，留在举报单内按权限读取
+    ctx.track('report_submit', {
+      target_type: body.targetType,
+      reason_code: body.reason
+    }, { userId: user.id, objectType: body.targetType, objectId: body.targetId });
 
     sendJson(ctx.res, 201, {
       deduped: false,

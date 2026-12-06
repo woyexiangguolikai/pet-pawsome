@@ -440,6 +440,11 @@ function registerSessions(router, { db, config, nowMs, nowIso, notifications }) 
     notify(peerId, 'message_received', order.id, { orderId: order.id, messageId: id }, `msg:${id}:${peerId}`);
 
     const row = db.prepare('SELECT * FROM order_messages WHERE id = ?').get(id);
+    // DEV10：只记消息形态与结果，不记正文与图片地址
+    ctx.track('conversation_message_send', {
+      message_type: images.length ? (text ? 'mixed' : 'image') : 'text',
+      result: blocked ? 'preset_blocked_pair' : 'sent'
+    }, { userId: user.id, objectType: 'order', objectId: order.id });
     sendJson(ctx.res, 201, { message: renderMessage(row, order, role), replayed: false });
   });
 
