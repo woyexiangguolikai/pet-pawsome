@@ -11,6 +11,8 @@ const crypto = require('node:crypto');
 const { loadConfig } = require('./config');
 const { openDb, tx, SCHEMA_VERSION } = require('./db');
 const { createWxClient, WxAuthError } = require('./wx');
+const { createAlertSink, createLogger, sanitizeRoute } = require('./logger');
+const { createWechatModerationProvider } = require('./wx-security');
 const {
   HttpError, sendJson, sendError, readBody, createRouter, parseUrl
 } = require('./http');
@@ -26,9 +28,9 @@ const { registerOps } = require('./ops');
 const { registerAnalyticsRoutes, createAnalytics } = require('./analytics');
 
 const IMAGE_SIGNATURES = [
-  { ext: 'png', test: (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
-  { ext: 'jpg', test: (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
-  { ext: 'webp', test: (b) => b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP' }
+  { ext: 'png', mime: 'image/png', test: (b) => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 },
+  { ext: 'jpg', mime: 'image/jpeg', test: (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  { ext: 'webp', mime: 'image/webp', test: (b) => b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP' }
 ];
 
 const WX_ERROR_STATUS = {
@@ -60,6 +62,14 @@ function createApp(overrides = {}) {
   // DEV10：关键埋点实例。路由入口在派发处注入 ctx.track，内部任务用 analytics.record
   const analytics = createAnalytics({ db, nowIso });
 
+  // DEV10 follow-up：结构化日志与告警。日志写 stdout（JSONL），告警写文件并可选 webhook
+  const alertSink = createAlertSink({
+    file: config.alertFile,
+    webhookUrl: config.alertWebhookUrl,
+    timeoutMs: config.alertWebhookTimeoutMs
+  });
+  const logger = createLogger({ service: 'api', alertSink, level: config.logLevel });
+
   /* ----------------------------- 路由 ----------------------------- */
 
   router.add('GET', '/health', async (ctx) => {
@@ -68,6 +78,7 @@ function createApp(overrides = {}) {
       schemaVersion: SCHEMA_VERSION,
       authMode: config.authMode,
       wxConfigured: Boolean(config.wxAppId && config.wxSecret),
+      moderationMode: config.moderationMode,
       time: nowIso()
     });
   });
@@ -151,13 +162,33 @@ function createApp(overrides = {}) {
   registerAnalyticsRoutes(router, { db, analytics, staffOf: ops.staffOf });
 
   // DEV08：内容安全、举报、拉黑与注销（路由与表结构见 safety.js）
-  const safety = registerSafety(router, { db, config, nowMs, nowIso, ops });
+  const safety = registerSafety(router, { db, config, nowMs, nowIso, ops, logger });
+
+  // DEV10 follow-up：MODERATION_MODE=wechat 时把真实微信内容安全接到同一条流水线。
+  // 凭据缺失不阻止启动（读请求仍可用），但所有发布都会 fail-closed 地停在「未发布」。
+  if (config.moderationMode === 'wechat') {
+    const provider = createWechatModerationProvider({
+      appId: config.wxAppId,
+      secret: config.wxSecret,
+      timeoutMs: config.moderationTimeoutMs,
+      scene: config.moderationScene,
+      fetchImpl: (config.moderation && config.moderation.fetchImpl) || null,
+      readImage: safety.readUpload,
+      logger
+    });
+    config.moderation = { ...(config.moderation || {}), provider };
+    if (!config.wxAppId || !config.wxSecret) {
+      logger.alert('critical', 'MODERATION_NOT_CONFIGURED', '已选择微信内容安全但缺少 WX_APPID / WX_SECRET，发布将保持未发布', {
+        required: ['WX_APPID', 'WX_SECRET']
+      });
+    }
+  }
 
   // DEV03：社区发布、信息流与互动（路由与表结构见 community.js）
   registerCommunity(router, { db, config, nowMs, nowIso, safety });
 
   // DEV05：订单临时会话、地址主动分享与健康摘要联动（状态口径见 order-state.js）
-  registerSessions(router, { db, config, nowMs, nowIso, notifications });
+  registerSessions(router, { db, config, nowMs, nowIso, notifications, safety });
 
   router.add('GET', '/api/me', async (ctx) => {
     const { user } = authenticate(db, ctx.req);
@@ -173,7 +204,7 @@ function createApp(overrides = {}) {
     }
 
     // 内容安全闸门：命中即拒绝写入，旧值天然保留（产品决定 Q3）
-    const guard = safety.guardProfile(user, parsed.patch);
+    const guard = await safety.guardProfile(user, parsed.patch);
     if (guard) {
       throw new HttpError(guard.status, guard.code, guard.message, {
         ...guard.fields,
@@ -218,6 +249,21 @@ function createApp(overrides = {}) {
     const sig = IMAGE_SIGNATURES.find((s) => s.test(buf));
     if (!sig) throw new HttpError(415, 'AVATAR_TYPE', '只支持 PNG / JPG / WebP 图片');
 
+    // 机审在落盘之前：不通过或检测不可用都不写文件，旧头像原样保留（fail-closed）
+    const verdict = await safety.checkImage({
+      buffer: buf,
+      contentType: sig.mime,
+      filename: `${user.id}.${sig.ext}`,
+      userId: user.id,
+      kind: 'avatar'
+    });
+    if (verdict.blocked) {
+      throw new HttpError(422, 'MODERATION_BLOCKED', '头像未通过审核，请更换图片', {
+        reason: verdict.reason,
+        appeal: true
+      });
+    }
+
     const name = `${user.id}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${sig.ext}`;
     fs.writeFileSync(path.join(config.uploadDir, name), buf);
 
@@ -237,7 +283,7 @@ function createApp(overrides = {}) {
   registerRequests(router, { db, tx, config, nowMs, nowIso, notifications, safety });
 
   // DEV06：履约状态、协商取消与互评信用（状态口径见 order-state.js）
-  const fulfillment = registerFulfillment(router, { db, tx, config, nowMs, nowIso, notifications, ops });
+  const fulfillment = registerFulfillment(router, { db, tx, config, nowMs, nowIso, notifications, ops, safety });
 
 
   /* ----------------------------- 静态头像 ----------------------------- */
@@ -333,8 +379,20 @@ function createApp(overrides = {}) {
       });
     } catch (err) {
       if (!(err instanceof HttpError) && !(err instanceof WxAuthError)) {
-        // 不打印请求体，避免把 code / token 写进日志
-        console.error(`[api] ${req.method} ${pathname} -> ${err && err.name}: ${err && err.message}`);
+        // 只记方法、模板化路由与错误名/码：不打印请求体，也不打印 err.message（可能含用户输入）
+        logger.error('request_failed', {
+          method: req.method,
+          route: sanitizeRoute(pathname),
+          errorName: (err && err.name) || 'Error',
+          errorCode: (err && err.code) || ''
+        });
+      } else if (err instanceof HttpError && err.status >= 500) {
+        logger.warn('request_failed', {
+          method: req.method,
+          route: sanitizeRoute(pathname),
+          status: err.status,
+          errorCode: err.code
+        });
       }
       if (!res.headersSent) sendError(res, err);
     }
@@ -359,6 +417,8 @@ function createApp(overrides = {}) {
     config,
     db,
     server,
+    logger,
+    alertSink,
     // 兼容既有调用与断言：返回值仍是本轮重试的内容条数
     sweep: async () => (await runSweep()).moderation,
     sweepReport: runSweep,

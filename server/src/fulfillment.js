@@ -18,7 +18,6 @@
 const crypto = require('node:crypto');
 const { HttpError, sendJson, readBody } = require('./http');
 const { authenticate } = require('./auth');
-const { localCheck } = require('./safety');
 const {
   STATUS,
   labelOf,
@@ -123,7 +122,7 @@ function round1(n) {
   return Math.round(n * 10) / 10;
 }
 
-function registerFulfillment(router, { db, tx, nowMs, nowIso, notifications, ops }) {
+function registerFulfillment(router, { db, tx, config, nowMs, nowIso, notifications, ops, safety }) {
   db.exec(SCHEMA);
 
   function hasTable(name) {
@@ -785,8 +784,9 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso, notifications, ops
     if (existing) throw new HttpError(409, 'REVIEW_EXISTS', '已提交过评价，不能修改');
 
     if (parsed.value.text) {
-      const verdict = localCheck({ kind: 'comment', text: parsed.value.text, images: [] });
-      if (verdict.verdict === 'block') {
+      // 评价会公开在服务者主页，走与帖子同一条检测链；检测不可用时不写评价
+      const verdict = await safety.checkText({ text: parsed.value.text, userId: user.id, kind: 'review' });
+      if (verdict.blocked) {
         throw new HttpError(422, 'MODERATION_BLOCKED', '评价未通过审核', {
           reason: verdict.reason,
           text: `评价含${verdict.reason}内容`

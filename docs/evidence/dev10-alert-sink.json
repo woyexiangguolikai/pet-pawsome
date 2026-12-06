@@ -1,0 +1,23 @@
+{
+  "ok": true,
+  "checkAt": "2026-12-06T11:00:51.126Z",
+  "file": {
+    "path": "<home>/…/alerts.jsonl",
+    "appended": 1,
+    "failures": 0
+  },
+  "webhook": {
+    "configured": false,
+    "sent": 0,
+    "failures": 0
+  },
+  "redaction": {
+    "applied": true,
+    "sample": {
+      "address": "[redacted]",
+      "token": "[redacted]",
+      "note": "[text:11]"
+    }
+  },
+  "note": "合成值自检；不含真实用户数据"
+}

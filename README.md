@@ -50,6 +50,8 @@ npm run worker       # 只跑后台扫描（提醒到点、订单时限、内容
 | `SWEEP_INTERVAL_MS` | 否 | 后台扫描节拍，默认 `60000`；低于 1000 按 1000 处理。详见 `docs/运维-提醒调度.md` |
 | `OPS_BOOTSTRAP_LOGIN` / `OPS_BOOTSTRAP_PASSWORD` / `OPS_BOOTSTRAP_NAME` | 否 | 首次启动且无运营账号时创建的管理员；建过一次即不再生效 |
 | `OPS_SENSITIVE_ACCESS` | 否 | `1`/`true` 才开放健康摘要、订单详细地址调阅。默认关闭，未开启时调阅返回 `OPS_NOT_OPEN` |
+| `MODERATION_MODE` | 否 | `local`（默认，本地四类规则）或 `wechat`（`msgSecCheck`/`imgSecCheck`，需上面的凭据） |
+| `LOG_LEVEL` / `ALERT_FILE` / `ALERT_WEBHOOK_URL` | 否 | JSONL 日志级别、告警落盘路径（默认 `DATA_DIR/logs/alerts.jsonl`）与 webhook。口径见 `docs/验收-DEV10-内容安全与日志.md` |
 
 本地没有小程序凭据时：
 

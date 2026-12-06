@@ -417,6 +417,16 @@ function registerRequests(router, { db, tx, config, nowMs, nowIso, notifications
     }
 
     const id = `rq_${crypto.randomBytes(6).toString('hex')}`;
+    // 需求说明会出现在公开列表：走同一条文本检测，检测不可用时不发布
+    if (safety && typeof safety.checkText === 'function' && v.notes) {
+      const noteVerdict = await safety.checkText({ text: v.notes, userId: user.id, kind: 'request' });
+      if (noteVerdict.blocked) {
+        throw new HttpError(422, 'MODERATION_BLOCKED', '需求说明未通过审核', {
+          notes: `说明含${noteVerdict.reason}内容`,
+          appeal: true
+        });
+      }
+    }
     tx(db, () => {
       db.prepare(
         `INSERT INTO requests (
