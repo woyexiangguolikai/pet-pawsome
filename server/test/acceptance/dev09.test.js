@@ -599,3 +599,194 @@ test('D09-13 首次部署引导：仅空库建管理员，重启不覆盖已有�
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+/* ------------------------------ R1：调阅授权与并发处置 ------------------------------ */
+
+test('D09-14 调阅一律先认领：管理员、他人、改派、结案逐项核对', async () => {
+  await withServer(async (ctx) => {
+    const subject = await loginAs(ctx, 'xiaoman');
+    const reporter = await loginAs(ctx, 'ayou');
+    const pet = await newPet(ctx, subject.token);
+    const otherPet = await newPet(ctx, reporter.token, '可乐');
+    const saved = await api(ctx, 'PATCH', `/api/pets/${pet.id}/health`, {
+      token: subject.token,
+      body: { allergyHistory: '鸡肉过敏', nextVaccineAt: '2026-12-20' }
+    });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+
+    seedStaff(ctx, 'linke', 'admin', '林可');
+    const shen = seedStaff(ctx, 'shenhe', 'reviewer', '沈禾');
+    const zhou = seedStaff(ctx, 'zhoumu', 'reviewer', '周牧');
+    const admin = await staffLogin(ctx, 'linke');
+    const shenSession = await staffLogin(ctx, 'shenhe');
+    const zhouSession = await staffLogin(ctx, 'zhoumu');
+
+    const reportId = await report(ctx, reporter.token, { targetType: 'user', targetId: subject.user.id });
+    const caseRow = caseOf(ctx, 'report', reportId);
+    const healthUrl = `/api/ops/cases/${caseRow.id}/subject?field=health&petId=${pet.id}`;
+
+    // 1. 管理员未认领：角色不构成授权
+    const asAdmin = await api(ctx, 'GET', healthUrl, { token: admin.token });
+    assert.equal(asAdmin.status, 403);
+    assert.equal(asAdmin.body.error.code, 'CASE_NOT_ASSIGNED');
+
+    // 2. 审核员未认领
+    const asReviewer = await api(ctx, 'GET', healthUrl, { token: shenSession.token });
+    assert.equal(asReviewer.status, 403);
+    assert.equal(asReviewer.body.error.code, 'CASE_NOT_ASSIGNED');
+
+    // 3. 沈禾认领后本人放行
+    const claim = await api(ctx, 'POST', `/api/ops/cases/${caseRow.id}/assign`, { token: shenSession.token, body: {} });
+    assert.equal(claim.status, 200);
+    const own = await api(ctx, 'GET', healthUrl, { token: shenSession.token });
+    assert.equal(own.status, 200, JSON.stringify(own.body));
+    assert.equal(own.body.value.allergyHistory, '鸡肉过敏');
+
+    // 4. 他人认领：另一位审核员与管理员都不可读，审核员也不能抢
+    for (const token of [zhouSession.token, admin.token]) {
+      const denied = await api(ctx, 'GET', healthUrl, { token });
+      assert.equal(denied.status, 403);
+      assert.equal(denied.body.error.code, 'CASE_NOT_ASSIGNED');
+    }
+    const steal = await api(ctx, 'POST', `/api/ops/cases/${caseRow.id}/assign`, { token: zhouSession.token, body: {} });
+    assert.equal(steal.status, 409);
+    assert.equal(steal.body.error.code, 'CASE_ASSIGNED');
+
+    // 5. 管理员改派给周牧：原指派者立即失效，新指派者可用
+    const reassign = await api(ctx, 'POST', `/api/ops/cases/${caseRow.id}/assign`, {
+      token: admin.token,
+      body: { staffId: zhou.userId }
+    });
+    assert.equal(reassign.status, 200, JSON.stringify(reassign.body));
+    assert.equal(reassign.body.case.assigneeId, zhou.userId);
+    const stale = await api(ctx, 'GET', healthUrl, { token: shenSession.token });
+    assert.equal(stale.status, 403);
+    assert.equal(stale.body.error.code, 'CASE_NOT_ASSIGNED');
+    const handed = await api(ctx, 'GET', healthUrl, { token: zhouSession.token });
+    assert.equal(handed.status, 200);
+
+    // 6. 越范围：别人的宠物、与本工单无关的订单地址
+    const wrongPet = await api(ctx, 'GET', `/api/ops/cases/${caseRow.id}/subject?field=health&petId=${otherPet.id}`, { token: zhouSession.token });
+    assert.equal(wrongPet.status, 403);
+    assert.equal(wrongPet.body.error.code, 'SUBJECT_MISMATCH');
+    const order = await confirmedOrder(ctx, subject.token, reporter.token);
+    const wrongOrder = await api(ctx, 'GET', `/api/ops/cases/${caseRow.id}/subject?field=address&orderId=${order.id}`, { token: zhouSession.token });
+    assert.equal(wrongOrder.status, 403);
+    assert.equal(wrongOrder.body.error.code, 'SCOPE_MISMATCH');
+    assert.equal(wrongOrder.body.value, undefined, '拒绝时不得返回任何字段值');
+
+    // 7. 结案后授权失效
+    const resolved = await api(ctx, 'POST', `/api/ops/cases/${caseRow.id}/decision`, {
+      token: zhouSession.token,
+      body: { action: 'warn_author', reason: '首次违规，先警告' }
+    });
+    assert.equal(resolved.status, 200, JSON.stringify(resolved.body));
+    const afterClose = await api(ctx, 'GET', healthUrl, { token: zhouSession.token });
+    assert.equal(afterClose.status, 403);
+    assert.equal(afterClose.body.error.code, 'CASE_CLOSED');
+
+    // 8. 允许与拒绝成对留痕，且审计不落字段原值
+    const access = await api(ctx, 'GET', '/api/ops/audit?tab=access&limit=50', { token: admin.token });
+    const codes = access.body.items.map((i) => `${i.result}:${i.reason || 'ok'}`);
+    assert.ok(codes.includes('allowed:ok'));
+    assert.ok(codes.includes('denied:CASE_NOT_ASSIGNED'));
+    assert.ok(codes.includes('denied:SUBJECT_MISMATCH'));
+    assert.ok(codes.includes('denied:SCOPE_MISMATCH'));
+    assert.ok(codes.includes('denied:CASE_CLOSED'));
+    assert.ok(!JSON.stringify(access.body).includes('鸡肉过敏'), '审计响应不得含字段原值');
+    const logRows = ctx.db.prepare('SELECT * FROM ops_access_log').all();
+    assert.ok(logRows.length >= 8);
+    assert.ok(!JSON.stringify(logRows).includes('鸡肉过敏'), '审计表不得逐字保存健康字段');
+
+    // 9. 队列脱敏摘要不要求认领
+    const queue = await api(ctx, 'GET', '/api/ops/queue', { token: admin.token });
+    assert.equal(queue.status, 200);
+    assert.ok(!JSON.stringify(queue.body).includes('鸡肉过敏'));
+    assert.ok(!JSON.stringify(queue.body).includes('allergyHistory'));
+  });
+});
+
+test('D09-15 同一工单并发处置：恰一次成功，结论与回执都不重复', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pp-race-'));
+  const clock = { ms: T0 };
+  const first = await startServer({ dataDir, now: () => clock.ms, opsSensitiveAccess: true });
+  let second = null;
+  try {
+    const author = await loginAs(first, 'xiaoman');
+    const reporter = await loginAs(first, 'ayou');
+    seedStaff(first, 'linke', 'reviewer', '林可');
+    seedStaff(first, 'shenhe', 'reviewer', '沈禾');
+    const post = await postContent(first, author.token);
+    const reportId = await report(first, reporter.token, { targetType: 'post', targetId: post.id, reason: '骚扰' });
+    const caseRow = caseOf(first, 'report', reportId);
+    const a = await staffLogin(first, 'linke');
+    const b = await staffLogin(first, 'shenhe');
+
+    // 两个进程连同一个数据库文件，各发一次处置
+    second = await startServer({ dataDir, now: () => clock.ms, opsSensitiveAccess: true });
+    const results = await Promise.all([
+      api(first, 'POST', `/api/ops/cases/${caseRow.id}/decision`, {
+        token: a.token,
+        body: { action: 'block_content', reason: '内容含辱骂，按规则屏蔽' }
+      }),
+      api(second, 'POST', `/api/ops/cases/${caseRow.id}/decision`, {
+        token: b.token,
+        body: { action: 'keep_content', reason: '通话后确认是正常交流，保留原文' }
+      })
+    ]);
+
+    const ok = results.filter((r) => r.status === 200);
+    const clash = results.filter((r) => r.status === 409);
+    assert.equal(ok.length, 1, '只允许一次成功：' + JSON.stringify(results.map((r) => r.status)));
+    assert.equal(clash.length, 1, '另一次必须冲突');
+    assert.ok(['CASE_CLOSED', 'CASE_DECIDED'].includes(clash[0].body.error.code), JSON.stringify(clash[0].body));
+
+    // 结论只有一条，工单只结案一次
+    assert.equal(first.db.prepare('SELECT COUNT(*) AS c FROM ops_decisions WHERE case_id = ?').get(caseRow.id).c, 1);
+    assert.equal(first.db.prepare("SELECT COUNT(*) AS c FROM ops_case_events WHERE case_id = ? AND type = 'decision'").get(caseRow.id).c, 1);
+    assert.equal(first.db.prepare('SELECT status FROM ops_cases WHERE id = ?').get(caseRow.id).status, 'resolved');
+
+    // 业务变更只发生一次：内容要么被屏蔽要么保持已发布，不会两边都算
+    const stored = first.db.prepare('SELECT status FROM content_items WHERE id = ?').get(post.id).status;
+    const winner = ok[0].body.case.decision.action;
+    assert.equal(stored, winner === 'block_content' ? 'blocked' : 'published');
+    assert.equal(ok[0].body.effects.contentChanged > 0, winner === 'block_content');
+
+    // 每位当事人最多一条回执：举报人必有，被举报人只在内容被处置时收到
+    const reporterNotices = (await notificationsOf(first, reporter.token)).filter((n) => n.type === 'report_resolved');
+    const authorNotices = (await notificationsOf(first, author.token)).filter((n) => n.type === 'report_resolved');
+    assert.equal(reporterNotices.length, 1);
+    assert.equal(authorNotices.length, winner === 'block_content' ? 1 : 0);
+
+    // 队列里只出现一次结案
+    const queue = await api(first, 'GET', '/api/ops/queue?status=done', { token: a.token });
+    assert.equal(queue.body.items.filter((i) => i.id === caseRow.id).length, 1);
+
+    // 第二例：同一人双击提交（同一进程、同一会话），同样只允许一次成功
+    const post2 = await postContent(first, author.token);
+    const report2 = await report(first, reporter.token, { targetType: 'post', targetId: post2.id, reason: '站外引流' });
+    const case2 = caseOf(first, 'report', report2);
+    const twice = await Promise.all([
+      api(first, 'POST', `/api/ops/cases/${case2.id}/decision`, {
+        token: a.token,
+        body: { action: 'keep_content', reason: '核对后确认只是普通闲聊，不处置' }
+      }),
+      api(first, 'POST', `/api/ops/cases/${case2.id}/decision`, {
+        token: a.token,
+        body: { action: 'keep_content', reason: '核对后确认只是普通闲聊，不处置' }
+      })
+    ]);
+    assert.equal(twice.filter((r) => r.status === 200).length, 1, JSON.stringify(twice.map((r) => r.status)));
+    assert.equal(twice.filter((r) => r.status === 409).length, 1);
+    assert.equal(first.db.prepare('SELECT COUNT(*) AS c FROM ops_decisions WHERE case_id = ?').get(case2.id).c, 1);
+    const keepNotices = (await notificationsOf(first, reporter.token)).filter((n) => n.type === 'report_resolved');
+    assert.equal(keepNotices.length, 2, '两例各一条回执，不因双击重复');
+  } finally {
+    if (second) await second.stop();
+    await first.stop();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});

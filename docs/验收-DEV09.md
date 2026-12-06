@@ -16,7 +16,7 @@
 | 控制台 | `ops/`（新增）：`index.html` + `app.css` + `app.js` + `console/model.js`，原生 JS、hash 路由、无构建步骤；由 `app.js` 的 `/ops` 静态路由同源提供 |
 | 配置 | `OPS_BOOTSTRAP_LOGIN`/`OPS_BOOTSTRAP_PASSWORD`/`OPS_BOOTSTRAP_NAME`（仅空表时建首个管理员）、`OPS_SENSITIVE_ACCESS`（数据分类签核开关，默认关） |
 
-## 二、逐条结果（13 条）
+## 二、逐条结果（15 条）
 
 | ID | 验收点 | 结果 | 证据（`server/test/acceptance/dev09.test.js`） |
 |---|---|---|---|
@@ -33,6 +33,8 @@
 | D09-11 | 异常订单：开始后 24 小时无状态变化进队列，重复扫描不新增 | 通过 | 未满 24 小时扫描 `abnormal_order` 为 0；满 24 小时后 `sweep.abnormalOrders=1`、工单 `priority=high`、双方各 1 条说明；再次扫描 0，库内仍 1 条 |
 | D09-12 | 审计：访问与操作分栏可查，含操作者、结果与理由 | 通过 | `?tab=access` 200 且回显 `tab=access`；操作栏 `case_decision` 含 `operator=林可`、`caseId`、`detail` 含动作；`login/ok` 可查 |
 | D09-13 | 首次部署引导：仅空库建管理员，重启不覆盖已有账号 | 通过 | 空库首次启动建出 1 个 `admin`，`ops_members` 同步且可登录；同目录换引导口令重启后账号仍 1 条，旧口令 200、新口令 401 |
+| D09-14 | 调阅一律先认领（R1） | 通过 | 管理员/审核员未认领均 403；本人认领后 200；他人认领与管理员均 403；审核员抢认领 409 `CASE_ASSIGNED`；管理员改派后原指派者 403、新指派者 200；别人的宠物 `SUBJECT_MISMATCH`、举报工单查地址 `SCOPE_MISMATCH`；结案后 403 `CASE_CLOSED`；审计含允许与各类拒绝且不含「鸡肉过敏」原值；队列摘要无敏感字段 |
+| D09-15 | 同一工单并发处置只成功一次（R1） | 通过 | 两个实例同库各提交一次：1×200 + 1×409（`CASE_CLOSED`）；`ops_decisions` 与 `decision` 流转各 1 条；内容状态与胜者一致；举报人 1 条回执、被举报人按动作 1 或 0 条；同人双击第二例同样只成功一次、回执不重复 |
 
 ## 三、页面级行为（4 条）
 
@@ -48,8 +50,9 @@
 | 约束 | 实现方式 | 可复核处 |
 |---|---|---|
 | 后台与用户体系隔离 | 运营会话复用 `users`/`sessions`，openid 前缀 `ops:`，`isOps()` 判定；普通 token 一律 403 | `ops.js` `requireStaff`、D09-01 |
-| 调阅必须挂工单 | 账号级调阅要求存在且已认领的工单，否则 `CASE_REQUIRED`/`CASE_NOT_ASSIGNED` | `ops.js` 的 `accounts/:id/sensitive`（只拒不放）与 `cases/:id/subject`（逐项 deny + 审计）、D09-04、D09-05 |
-| 管理员例外（已知并接受） | 工单 `open` 状态下管理员可不认领直接调阅（便于兜底复核），审核员必须认领；两者都写审计 | `ops.js` 的 `caseRow.assignee_id !== staff.user_id && staff.role !== "admin"`；如需一律认领，去掉 `&& staff.role !== "admin"` |
+| 调阅必须挂工单 | 账号级调阅一律 `CASE_REQUIRED`；工单内调阅要求 `open` + 已认领，否则 `CASE_NOT_ASSIGNED` | `ops.js` 的 `accounts/:id/sensitive`（只拒不放）与 `cases/:id/subject`（逐项 deny + 审计）、D09-04、D09-05、D09-14 |
+| 一律先认领（R1 收紧） | **角色不构成授权**：管理员与审核员都必须先认领；仅 `open` + 当前指派给本人时放行；改派或结案后原指派者立即失效 | `ops.js` 的 `caseRow.assignee_id !== staff.user_id`；D09-14 逐项覆盖六种情形 |
+| 认领排他 | 审核员不能抢他人已认领的工单（409 `CASE_ASSIGNED`）；管理员可改派与接管 | `ops.js` 的 `/assign`；D09-14、控制台 `ops-08-claimed.png` |
 | 按字段放行 | 一次请求只取一个字段（`health`/`address`），返回体只含该字段 | D09-05 |
 | 拒绝也留痕 | 拒绝与放行都写 `ops_access_log`（`result=denied/allowed` + `reason`） | D09-04、D09-05 |
 | 审计不存正文 | 审计行只存字段名、对象 id、操作者、结果、理由；不含消息正文、评价正文、密码 | `ops_access_log` 建表语句；D09-12 `detail` 断言仅含动作名 |
@@ -68,6 +71,7 @@
 | 账号详情 | `docs/screenshots/ops-05-account.png` | 无工单时点「尝试调阅」→ 提示「无权调阅」，服务端 403 并记 `NO_CASE` |
 | 规则版本 | `docs/screenshots/ops-06-rules.png` | 当前版本 v1.4 + 条目命中数 + 历史版本 |
 | 审计 | `docs/screenshots/ops-07-audit.png` | 双栏：`address/u_…/拒绝/NO_CASE` 与 `health/p_…/允许/—` |
+| 他人已认领（R1） | `docs/screenshots/ops-08-claimed.png` | 审核员沈禾看周牧的工单：底部「已由 周牧 认领，调阅与处置请找管理员改派」，点调阅红字「该工单已由 周牧 认领，需管理员改派」 |
 
 控制台无 JS 异常；仅两条网络日志：`favicon.ico` 404（未放图标）与「尝试调阅」的 403（拒绝路径的预期响应）。
 
@@ -75,10 +79,10 @@
 
 | 命令 | 结果 |
 |---|---|
-| `node --test server/test/acceptance/dev09.test.js` | 13 / 13 |
+| `node --test server/test/acceptance/dev09.test.js` | 15 / 15 |
 | `node --test test/client/dev09-console.test.js` | 4 / 4 |
 | `node --test server/test/acceptance/dev08.test.js` | 17 / 17（回归） |
-| `npm test` | 244 / 244，0 失败、0 跳过 |
+| `npm test` | 246 / 246，0 失败、0 跳过 |
 | `npm run check` | 通过（页面 19 · 文件 76 · 事件绑定 137 · 样式 2454 行；`ops/` 不属小程序目录，页面数不变） |
 | `GET /ops`、`GET /ops/../package.json` | 200 / 404（目录穿越被拦） |
 
@@ -130,3 +134,83 @@ OPS_BOOTSTRAP_LOGIN=linke OPS_BOOTSTRAP_PASSWORD=ops2026pass OPS_BOOTSTRAP_NAME=
 - 无技术阻塞。
 - 待协调人裁定：运营后台是否需要对接企业 SSO；审计留存期与导出是否本期；异常单是否需要扩充判定口径。
 - 未合并、未发布、未部署；PR 待独立验收。
+
+## 十、R1 · 认领收紧、并发处置与留存裁定
+
+协调人 R1 裁定（[#9 comment](https://github.com/woyexiangguolikai/pet-pawsome/issues/9#issuecomment-7451245026)）落地情况，逐条对应。
+
+### 10.1 形态与账号（裁定 1）
+
+| 裁定 | 落地 | 复核处 |
+|---|---|---|
+| 接受独立桌面 Web `/ops`，不在小程序加运营入口 | 保持原样：控制台由 API 同源提供静态页，不进小程序包（`npm run check` 页面数仍 19） | `server/src/app.js` 的 `/ops` 路由 |
+| 本期接受运营专属自建账号，不接 SSO | 保持原样；如需接 SSO 只替换登录入口 | `ops_staff` + `POST /api/ops/sessions` |
+| 不得与 C 端共用会话 | 运营账号 openid 前缀 `ops:`，用户侧 `isOps()` 直接拒绝其社区写操作；运营会话与普通会话分属不同登录接口 | `safety.js` `isOps`/`assertPublishAllowed`，D09-01 |
+| 不得多人共用管理员账号 | `ops_staff.user_id` 与 `login` 均 UNIQUE，一人一号；登录与处置都记 `ops_audit_log` 操作者 | `ops_staff` 建表；D09-02、D09-12 |
+| 不得使用默认口令 | 无内置口令：必须显式给 `OPS_BOOTSTRAP_PASSWORD`（≥8 位）才建首个管理员，空库且未配置则不建号 | `createStaffAccount` 校验；D09-13 |
+
+### 10.2 私密字段一律先认领（裁定 2）
+
+**改了什么**：删掉「管理员可不认领直接调阅」的旁路；地址调阅增加「本工单必须是该订单的争议/异常单」这一范围校验；审核员不能抢他人已认领的工单。
+
+现在的放行条件（四个同时满足）：`opsSensitiveAccess` 已开启 → 工单 `open` → `assignee_id` 等于调用者 → 对象与字段与本工单事项相关（健康字段的宠物必须属于工单对象；地址对应的订单必须是本工单的争议/异常对象）。
+
+| 情形 | 结果 | 审计 |
+|---|---|---|
+| 管理员未认领 | 403 `CASE_NOT_ASSIGNED` | `denied/CASE_NOT_ASSIGNED` |
+| 审核员未认领 | 403 `CASE_NOT_ASSIGNED` | 同上 |
+| 他人已认领 | 403 `CASE_NOT_ASSIGNED`（文案带处理人姓名，需管理员改派） | 同上 |
+| 他人已认领时抢认领 | 409 `CASE_ASSIGNED` | 操作审计 `case_assign` 失败不入库 |
+| 本人认领 | 200，只返回所请求的一个字段 | `allowed` |
+| 管理员改派后，原指派者再读 | 403 `CASE_NOT_ASSIGNED` | `denied` |
+| 结案后再读 | 403 `CASE_CLOSED` | `denied` |
+| 别人的宠物 | 403 `SUBJECT_MISMATCH` | `denied` |
+| 举报工单查订单地址 | 403 `SCOPE_MISMATCH`，且响应体无任何字段值 | `denied` |
+
+审计只记「谁、哪个字段、哪个对象、允许还是拒绝、原因」，**不记字段原值**：D09-14 直接断言 `ops_access_log` 全表与审计接口响应都不含「鸡肉过敏」。队列摘要（类型、对象 id、标题、举报理由）不需要认领即可查看，同样不含健康或地址字段。
+
+### 10.3 同一工单只处置成功一次（裁定 3）
+
+**结论**：原实现大概率已满足（单进程内从校验到提交没有 `await`），但跨进程不成立——两个进程都可能在各自校验「未结案」之后、写入之前拿到旧快照。R1 按最小改动加固：
+
+| 层 | 做法 |
+|---|---|
+| 事务 | `BEGIN IMMEDIATE` 先拿写锁，锁内**重新读**工单状态，再判一次是否已有结论 |
+| 条件更新 | `UPDATE ops_cases SET status='resolved' ... WHERE id=? AND status='open'`，`changes !== 1` 直接 409 |
+| 数据库兜底 | `ops_decisions.case_id` 原本就是 `UNIQUE`，重复插入会被约束挡住 |
+| 副作用 | 内容屏蔽、评价隐藏、处罚、回执都在事务提交前写入 DB；通知在提交后按 `dedupeKey` 发送 |
+
+验证（D09-15）：两个实例连同一数据库文件同时提交 → 恰好 `1×200 + 1×409(CASE_CLOSED)`；`ops_decisions` 与 `decision` 流转各 1 条；内容状态与胜者一致（屏蔽或保持发布，不会两边都算）；举报人 1 条回执、被举报人按动作 1 或 0 条。另补同人双击（同进程同会话）第二例，同样只成功一次、回执不重复。
+
+六次独立探测（临时脚本，非正式证据）结果一致：`200/409`、胜者 `block_content`、冲突码 `CASE_CLOSED`、`ops_decisions` 恒为 1。
+
+### 10.4 审计留存（裁定 4）
+
+- 本期保留在线查询，**不做批量导出**，与裁定一致；`/api/ops/audit` 只有 `tab=access|actions` 两个只读视图。
+- **不做默认永久留存**：按裁定，操作日志、敏感访问日志、争议证据需由法务/隐私负责人**分别签核**期限、到期清理与依法保全例外；#10 核对配置与清理证据。
+- 未签核前不开真实数据运营权限：`OPS_SENSITIVE_ACCESS` 默认关闭，未开启时工单内调阅一律 `OPS_NOT_OPEN`。
+- 不以导出或自定天数阻塞本单合入。
+
+### 10.5 异常单口径（裁定 5）
+
+维持「已确认 + 距计划开始满 24 小时仍未推进 → 幂等入队并通知双方，不自动判责」。未新增「已开始未完成」（后置）、未把「长期未评价」当履约异常（不入队、不扣信用）。真实微信触达、真实审核服务、真机 375px 与弱网仍由 #10 验证，不计入本单通过。
+
+### 10.6 R1 复跑
+
+| 命令 | 结果 |
+|---|---|
+| `node --test server/test/acceptance/dev09.test.js` | 15 / 15，连续三次一致 |
+| `node --test test/client/dev09-console.test.js` | 4 / 4 |
+| `npm test` | 246 / 246，0 失败、0 跳过 |
+| `npm run check` | 通过（页面 19 · 文件 76 · 事件绑定 137 · 样式 2454 行） |
+
+新增实拍：`docs/screenshots/ops-08-claimed.png`（审核员视角看他人已认领的工单：底部提示 + 点调阅后红字与 toast 均为「该工单已由 周牧 认领，需管理员改派」）。
+
+### 10.7 R1 未测
+
+| 项 | 状态 | 说明 |
+|---|---|---|
+| 三进程以上同时处置 | 未测 | 两进程已验证；更多并发受 SQLite 写锁串行化，理论上等价，未实测 |
+| 认领与处置同时发生 | 未测 | 处置对未认领工单会顺带把工单指派给处置人（`COALESCE`），与并发的认领请求谁先生效未单独构造 |
+| 真实账号体系 / SSO | 未接 | 按裁定本期不做 |
+| 留存期限与清理 | 未签核 | 等法务/隐私负责人，配置与清理证据归 #10 |

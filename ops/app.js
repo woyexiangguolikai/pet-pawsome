@@ -46,6 +46,12 @@
       });
   }
 
+  /** 拒绝文案：优先用服务端的具象说明（如「已由周牧认领」），否则回落到错误码映射 */
+  function denialText(err) {
+    if (err && err.code && err.message && err.message !== '请求失败') return err.message;
+    return M.denialHint(err && err.code);
+  }
+
   /* ------------------------------ 会话 ------------------------------ */
 
   function showLogin() {
@@ -284,9 +290,14 @@
   function renderCase(view, id) {
     return api('GET', '/api/ops/cases/' + encodeURIComponent(id)).then(function (data) {
       var c = data.case;
-      var claim = c.status === 'open' && c.assigneeId !== state.staff.id
-        ? '<button class="btn" id="claim">' + (c.assigneeName ? '转给我处理' : '认领工单') + '</button>'
-        : '';
+      var mine = c.assigneeId === state.staff.id;
+      // 认领是排他的：别人已认领时审核员只能等管理员改派，管理员可接管
+      var claim = '';
+      if (c.status === 'open' && !mine) {
+        if (!c.assigneeName) claim = '<button class="btn" id="claim">认领工单</button>';
+        else if (state.staff.role === 'admin') claim = '<button class="btn" id="claim">接管工单</button>';
+        else claim = '<span class="hint">已由 ' + esc(c.assigneeName) + ' 认领，调阅与处置请找管理员改派。</span>';
+      }
       view.innerHTML =
         '<a class="back" href="#/queue">← 返回队列</a>' +
         '<div class="detail-head">' +
@@ -350,8 +361,9 @@
               toast('已调阅，已记审计');
             })
             .catch(function (err) {
-              $('sensitive-out').innerHTML = '<p class="notice danger">' + esc(M.denialHint(err.code)) + '</p>';
-              toast(M.denialHint(err.code));
+              var hint = denialText(err);
+              $('sensitive-out').innerHTML = '<p class="notice danger">' + esc(hint) + '</p>';
+              toast(hint);
             });
         });
       });
@@ -421,7 +433,7 @@
         btn.addEventListener('click', function () {
           api('GET', '/api/ops/accounts/' + encodeURIComponent(a.id) + '/sensitive?field=' + btn.getAttribute('data-attempt'))
             .then(function () { toast('已调阅'); })
-            .catch(function (err) { toast(M.denialHint(err.code)); });
+            .catch(function (err) { toast(denialText(err)); });
         });
       });
 

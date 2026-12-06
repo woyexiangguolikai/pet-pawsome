@@ -22,7 +22,10 @@
     OPS_NOT_OPEN: '数据分类未签核，敏感字段访问未开放',
     CASE_CLOSED: '工单已结束，授权已失效',
     CASE_NOT_ASSIGNED: '请先认领工单再调阅',
+    CASE_ASSIGNED: '该工单已由他人认领，需管理员改派',
+    CASE_DECIDED: '该工单已有处置结论',
     SUBJECT_MISMATCH: '工单与调阅对象不匹配',
+    SCOPE_MISMATCH: '本工单事项与该订单无关',
     FIELD_UNKNOWN: '不支持的字段'
   };
 

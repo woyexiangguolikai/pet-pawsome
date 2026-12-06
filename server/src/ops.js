@@ -582,6 +582,10 @@ function registerOps(router, deps) {
       requireAdmin(staff);
       if (!staffOf(targetId)) throw new HttpError(400, 'NOT_STAFF', '只能指派给运营成员');
     }
+    // 认领是排他的：审核员不能抢别人已认领的工单，接管由管理员改派
+    if (targetId === user.id && row.assignee_id && row.assignee_id !== user.id && staff.role !== 'admin') {
+      throw new HttpError(409, 'CASE_ASSIGNED', '该工单已由他人认领，需管理员改派');
+    }
     db.prepare('UPDATE ops_cases SET assignee_id = ?, updated_at = ? WHERE id = ?').run(targetId, nowIso(), row.id);
     caseEvent(row.id, user.id, 'assigned', staffName(targetId));
     audit(user.id, 'case_assign', { caseId: row.id, targetType: 'staff', targetId });
@@ -740,17 +744,21 @@ function registerOps(router, deps) {
     const { action, reason } = validateDecision(row, body);
 
     let effects;
-    // 事务内只写库；通知与审计在提交后写，避免外部失败回滚处置
+    // 事务内只写库；通知与审计在提交后写，避免外部失败回滚处置。
+    // BEGIN IMMEDIATE 先拿写锁，再在锁内复核状态：两个进程同时提交时，后到者读到 resolved 直接 409。
     db.exec('BEGIN IMMEDIATE');
     try {
-      if (!row.assignee_id) {
-        db.prepare('UPDATE ops_cases SET assignee_id = ? WHERE id = ?').run(user.id, row.id);
-      }
+      const fresh = db.prepare('SELECT * FROM ops_cases WHERE id = ?').get(row.id);
+      if (!fresh || fresh.status !== 'open') throw new HttpError(409, 'CASE_CLOSED', '工单已被他人处置');
+      if (decisionOf(row.id)) throw new HttpError(409, 'CASE_DECIDED', '该工单已有处置结论');
+      const moved = db.prepare(
+        `UPDATE ops_cases SET status = 'resolved', resolved_at = ?, updated_at = ?, assignee_id = COALESCE(assignee_id, ?)
+          WHERE id = ? AND status = 'open'`
+      ).run(nowIso(), nowIso(), user.id, row.id);
+      if (Number(moved.changes) !== 1) throw new HttpError(409, 'CASE_CLOSED', '工单已被他人处置');
       db.prepare('INSERT INTO ops_decisions (id, case_id, action, reason, actor_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
         .run(`dc_${crypto.randomBytes(6).toString('hex')}`, row.id, action, reason, user.id, nowIso());
-      db.prepare("UPDATE ops_cases SET status = 'resolved', resolved_at = ?, updated_at = ? WHERE id = ?")
-        .run(nowIso(), nowIso(), row.id);
-      effects = effectsOf(row, { action }, staff, reason);
+      effects = effectsOf(fresh, { action }, staff, reason);
       db.exec('COMMIT');
     } catch (err) {
       db.exec('ROLLBACK');
@@ -970,7 +978,13 @@ function registerOps(router, deps) {
     if (!['health', 'address'].includes(field)) deny('FIELD_UNKNOWN', '不支持的字段', 400);
     if (!config.opsSensitiveAccess) deny('OPS_NOT_OPEN', '数据分类未签核，敏感字段访问未开放');
     if (caseRow.status !== 'open') deny('CASE_CLOSED', '工单已结束，授权已失效');
-    if (caseRow.assignee_id !== staff.user_id && staff.role !== 'admin') deny('CASE_NOT_ASSIGNED', '请先认领工单再调阅');
+    // 角色本身不构成调阅授权：管理员同样要先认领；改派后原指派者立即失去权限
+    if (caseRow.assignee_id !== staff.user_id) {
+      deny(
+        'CASE_NOT_ASSIGNED',
+        caseRow.assignee_id ? `该工单已由 ${staffName(caseRow.assignee_id)} 认领，需管理员改派` : '请先认领工单再调阅'
+      );
+    }
     if (field === 'health') {
       const pet = petId ? db.prepare('SELECT * FROM pets WHERE id = ?').get(petId) : null;
       if (!pet || pet.owner_id !== subjectId) deny('SUBJECT_MISMATCH', '工单与调阅对象不匹配');
@@ -990,6 +1004,9 @@ function registerOps(router, deps) {
       return;
     }
 
+    // 地址只在「本工单就是这单的争议/异常」时成立：举报工单不能借道查订单地址
+    const aboutThisOrder = ['dispute', 'abnormal_order'].includes(caseRow.kind) && caseRow.ref_id === orderId;
+    if (!aboutThisOrder) deny('SCOPE_MISMATCH', '本工单事项与该订单无关，不能调阅地址');
     const order = orderId ? db.prepare('SELECT * FROM requests WHERE id = ?').get(orderId) : null;
     if (!order || (order.owner_id !== subjectId && db.prepare('SELECT provider_id FROM orders WHERE id = ?').get(orderId)?.provider_id !== subjectId)) {
       deny('SUBJECT_MISMATCH', '工单与调阅对象不匹配');
