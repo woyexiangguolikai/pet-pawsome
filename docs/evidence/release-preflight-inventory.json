@@ -1,0 +1,192 @@
+{
+  "at": "2026-12-06T07:59:57.040Z",
+  "node": "v22.23.4",
+  "platform": "win32 10.0.26300",
+  "scope": "静态盘点 + 环境变量存在性；不读凭据值、不连接微信、不做远端部署",
+  "counts": {
+    "total": 14,
+    "implementationMissing": 3,
+    "configurationMissing": 8,
+    "environmentMissing": 1,
+    "signoffMissing": 1,
+    "evidenceOnly": 1
+  },
+  "items": [
+    {
+      "id": "login",
+      "item": "微信登录（code → openid）",
+      "implementation": "real",
+      "implementationEvidence": "server/src/wx.js:9",
+      "configuration": "missing",
+      "configurationKeys": [
+        "WX_APPID",
+        "WX_SECRET"
+      ],
+      "gapType": "configuration",
+      "note": "代码有两分支：wx 走官方 jscode2session，mock 仅开发态且启动时拦截生产；未与真实 AppID 联调。"
+    },
+    {
+      "id": "subscribe",
+      "item": "订阅消息（授权 + 发送）",
+      "implementation": "real-unverified",
+      "implementationEvidence": "server/src/app.js:411",
+      "configuration": "missing",
+      "configurationKeys": [
+        "WX_APPID",
+        "WX_SECRET",
+        "WX_TEMPLATE_HEALTH",
+        "WX_TEMPLATE_ORDER",
+        "WX_TEMPLATE_REVIEW"
+      ],
+      "gapType": "configuration",
+      "note": "真实分支按官方 subscribe/send 形态写好了 access_token 与 payload，但没有模板 ID、没有一次真实收件，字段是否通过审核未知。"
+    },
+    {
+      "id": "text-moderation",
+      "item": "文本内容审核",
+      "implementation": "local-only",
+      "implementationEvidence": "server/src/safety.js:146",
+      "configuration": "missing",
+      "configurationKeys": [
+        "MODERATION_PROVIDER（未定义）"
+      ],
+      "gapType": "implementation",
+      "note": "默认是本地正则规则引擎（引流/辱骂/隐私/违法四类），不是微信 msgSecCheck；没有失败重试之外的平台判定。"
+    },
+    {
+      "id": "image-moderation",
+      "item": "图片内容审核",
+      "implementation": "missing",
+      "implementationEvidence": "server/src/safety.js:154",
+      "configuration": "missing",
+      "configurationKeys": [
+        "IMG_SEC_CHECK（未定义）"
+      ],
+      "gapType": "implementation",
+      "note": "只有「文件名或标记像二维码就拦」的启发式，没有像素级检测；上传头像本身不过机审。"
+    },
+    {
+      "id": "api-base",
+      "item": "小程序接口地址",
+      "implementation": "n/a",
+      "implementationEvidence": "miniprogram/config.js",
+      "configuration": "missing",
+      "configurationKeys": [
+        "miniprogram/config.js → apiBase"
+      ],
+      "gapType": "configuration",
+      "note": "当前为 http://127.0.0.1:8787；project.config.json 的 urlCheck=false。真机与提审必须换成已在小程序后台配置的 https 域名。"
+    },
+    {
+      "id": "legal-domains",
+      "item": "微信合法域名（request 域名白名单）",
+      "implementation": "missing",
+      "implementationEvidence": null,
+      "configuration": "missing",
+      "configurationKeys": [
+        "小程序后台 → 开发管理 → 服务器域名"
+      ],
+      "gapType": "configuration",
+      "note": "域名白名单只存在于小程序后台，仓库里没有、也无法从代码推断；未配置时真机请求会被平台拦截。"
+    },
+    {
+      "id": "appid",
+      "item": "小程序 AppID",
+      "implementation": "present",
+      "implementationEvidence": "miniprogram/project.config.json",
+      "configuration": "present",
+      "configurationKeys": [
+        "miniprogram/project.config.json → appid"
+      ],
+      "gapType": "evidence",
+      "note": "仓库内为 wxa36284295094324e；是否已备案、是否与后端 WX_APPID 一致，需在小程序后台核对，本单不接触凭据。"
+    },
+    {
+      "id": "templates",
+      "item": "订阅消息模板 ID",
+      "implementation": "n/a",
+      "implementationEvidence": "miniprogram/config.js、server/src/config.js",
+      "configuration": "missing",
+      "configurationKeys": [
+        "subscribeTmplIds",
+        "WX_TEMPLATE_HEALTH",
+        "WX_TEMPLATE_ORDER",
+        "WX_TEMPLATE_REVIEW"
+      ],
+      "gapType": "configuration",
+      "note": "小程序端 subscribeTmplIds 为空，服务端三个模板变量也未设置；三处必须一致，否则授权成功也发不出。"
+    },
+    {
+      "id": "https",
+      "item": "HTTPS 证书与接入层",
+      "implementation": "missing",
+      "implementationEvidence": null,
+      "configuration": "missing",
+      "configurationKeys": [
+        "证书、反向代理、HSTS"
+      ],
+      "gapType": "configuration",
+      "note": "仓库只提供 http 服务（app.js 直接 createServer），TLS 由部署层负责；本单不做远端部署。"
+    },
+    {
+      "id": "devices",
+      "item": "真机与弱网",
+      "implementation": "n/a",
+      "implementationEvidence": null,
+      "configuration": "missing",
+      "configurationKeys": [
+        "iOS / Android 测试机"
+      ],
+      "gapType": "environment",
+      "note": "本机只有桌面浏览器与离线预览；375/390 截图不是真机证据。"
+    },
+    {
+      "id": "retention",
+      "item": "留存期限、到期清理、保全例外签核",
+      "implementation": "missing",
+      "implementationEvidence": null,
+      "configuration": "missing",
+      "configurationKeys": [
+        "法务 / 隐私负责人书面意见"
+      ],
+      "gapType": "signoff",
+      "note": "PRD 10.3 仍标【待确认】；未签核前不开放真实敏感数据。"
+    },
+    {
+      "id": "ops-sensitive",
+      "item": "运营敏感字段开关",
+      "implementation": "real",
+      "implementationEvidence": "server/src/config.js:27",
+      "configuration": "missing",
+      "configurationKeys": [
+        "OPS_SENSITIVE_ACCESS"
+      ],
+      "gapType": "configuration",
+      "note": "默认关闭；开启需数据分类签核（PRD Q7），关闭时健康调阅一律 OPS_NOT_OPEN。"
+    },
+    {
+      "id": "backup",
+      "item": "备份与还原",
+      "implementation": "real-rehearsed",
+      "implementationEvidence": "scripts/preflight/backup-restore.js",
+      "configuration": "missing",
+      "configurationKeys": [
+        "定时备份、异地留存、演练频率"
+      ],
+      "gapType": "configuration",
+      "note": "脚本与本地演练已有；生产环境的定时任务、保留周期与异地副本未配置。"
+    },
+    {
+      "id": "observability",
+      "item": "日志采集与告警",
+      "implementation": "missing",
+      "implementationEvidence": null,
+      "configuration": "missing",
+      "configurationKeys": [
+        "stdout 采集、反代 access log、告警"
+      ],
+      "gapType": "implementation",
+      "note": "应用只写 stdout 与本地表；未部署，未验证线上日志脱敏与告警链路。"
+    }
+  ]
+}
