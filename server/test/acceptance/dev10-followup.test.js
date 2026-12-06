@@ -18,7 +18,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { startServer, api, loginAs, PNG_1X1 } = require('../helpers');
+const { startServer, api, loginAs, uploadImage, uploadImages, PNG_1X1 } = require('../helpers');
 const { redact, createLogger, createAlertSink } = require('../../src/logger');
 
 const T0 = Date.parse('2026-12-07T10:00:00+08:00');
@@ -228,18 +228,20 @@ test('D10F-06 token 失效一次：强制换 token 后重试，内容不重复�
 
 /* ------------------------------ 图片契约 ------------------------------ */
 
-test('D10F-07 帖子图片：读取上传目录真实字节送检，通过后发布', async () => {
+test('D10F-07 帖子图片：上传时读取真实字节送检，发布直接引用不重复送审', async () => {
   await withWx({}, async (ctx) => {
     const me = await loginAs(ctx, 'u_img');
-    fs.writeFileSync(path.join(ctx.dataDir, 'uploads', 'manual.png'), PNG);
-
-    const res = await post(ctx, me.token, { text: '', images: [{ url: '/uploads/manual.png' }] });
-    assert.equal(res.status, 201, JSON.stringify(res.body));
-    assert.equal(res.body.post.status, 'published');
+    const up = await uploadImage(ctx, me.token);
+    assert.equal(up.status, 201, JSON.stringify(up.body));
 
     const [call] = ctx.wx.imageCalls();
-    assert.ok(call, '调用了 img_sec_check');
+    assert.ok(call, '上传即调用 img_sec_check');
     assert.equal(call.media.size, PNG.length, '送检的是真实字节');
+
+    const res = await post(ctx, me.token, { text: '', images: [{ url: up.body.upload.url }] });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.post.status, 'published');
+    assert.equal(ctx.wx.imageCalls().length, 1, '发布不重复送审，省一次配额');
   });
 });
 
@@ -275,20 +277,26 @@ test('D10F-09 头像通过：先机审再写文件，随后可访问', async () 
   });
 });
 
-test('D10F-10 图片不可验证（临时路径）：不发布、不调用图片接口、最终转不可用', async () => {
+test('D10F-10 图片不可验证：临时路径与丢失文件都不发布，且不产生内容记录', async () => {
   await withWx({}, async (ctx) => {
     const me = await loginAs(ctx, 'u_temp');
-    const res = await post(ctx, me.token, { text: '带临时图片', images: [{ url: 'http://tmp/abc.jpg' }] });
-    assert.equal(res.status, 201, JSON.stringify(res.body));
-    assert.equal(res.body.review.state, 'pending');
 
-    const job = await settle(ctx, res.body.post.id);
-    assert.equal(job.state, 'exhausted');
-    assert.equal(job.last_error, 'IMAGE_UNVERIFIABLE');
+    // 客户端临时路径直接发布：挡在路径校验上，比「送审读不到字节」更早
+    const temp = await post(ctx, me.token, { text: '带临时图片', images: [{ url: 'http://tmp/abc.jpg' }] });
+    assert.equal(temp.status, 400, JSON.stringify(temp.body));
+    assert.equal(temp.body.error.code, 'IMAGE_PATH_INVALID');
 
-    const item = ctx.db.prepare('SELECT * FROM content_items WHERE id = ?').get(res.body.post.id);
-    assert.equal(item.status, 'unavailable', '读不到字节就不发布');
-    assert.equal(ctx.wx.imageCalls().length, 0, '没有对临时路径发起机审');
+    // 登记过但磁盘上的文件没了（模拟清理误删）：发布前完整性预检就拒
+    const up = await uploadImage(ctx, me.token);
+    fs.rmSync(path.join(ctx.dataDir, 'uploads', path.basename(up.body.upload.url)));
+
+    const res = await post(ctx, me.token, { text: '图片丢了', images: [{ url: up.body.upload.url }] });
+    assert.equal(res.status, 400, JSON.stringify(res.body));
+    assert.equal(res.body.error.code, 'IMAGE_NOT_READY');
+    assert.ok(res.body.error.fields.images.includes('第1张'));
+
+    assert.equal(ctx.count('content_items'), 0, '两个请求都没留下内容记录');
+    assert.equal(ctx.wx.imageCalls().length, 1, '只有上传那一次送审');
   });
 });
 

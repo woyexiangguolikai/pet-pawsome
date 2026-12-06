@@ -11,7 +11,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { startServer, api, loginAs } = require('../helpers');
+const { startServer, api, loginAs, uploadImages, uploadImage } = require('../helpers');
 
 const T0 = Date.parse('2026-12-04T10:00:00+08:00');
 
@@ -26,12 +26,10 @@ async function withServer(overrides, fn) {
   }
 }
 
-const IMG = (n) => ({ url: `/uploads/p${n}.png`, width: 1080, height: 1080 });
-
 function body(over = {}) {
   return {
     text: '布丁今天在青秀山跑了三圈',
-    images: [IMG(1)],
+    images: [],
     topics: ['walk'],
     ...over
   };
@@ -46,7 +44,7 @@ function post(ctx, token, over = {}) {
 test('D03-01 9 图 + 正文 + 话题发布成功，进入推荐流', async () => {
   await withServer({}, async (ctx) => {
     const { token } = await loginAs(ctx, 'xiaoman');
-    const images = Array.from({ length: 9 }, (_, i) => IMG(i + 1));
+    const images = await uploadImages(ctx, token, 9);
     const res = await post(ctx, token, { images, topics: ['walk', 'daily'] });
     assert.equal(res.status, 201, JSON.stringify(res.body));
     assert.equal(res.body.post.status, 'published');
@@ -64,7 +62,7 @@ test('D03-02 第 10 张图被拒且不落库', async () => {
   await withServer({}, async (ctx) => {
     const { token } = await loginAs(ctx, 'xiaoman');
     const before = ctx.db.prepare("SELECT COUNT(*) AS c FROM content_items WHERE kind = 'post'").get().c;
-    const images = Array.from({ length: 10 }, (_, i) => IMG(i + 1));
+    const images = await uploadImages(ctx, token, 10);
     const res = await post(ctx, token, { images });
     assert.equal(res.status, 400);
     assert.equal(res.body.error.code, 'IMAGE_LIMIT');
@@ -77,7 +75,8 @@ test('D03-02 第 10 张图被拒且不落库', async () => {
 test('D03-03 纯图帖允许，空白内容拒绝', async () => {
   await withServer({}, async (ctx) => {
     const { token } = await loginAs(ctx, 'xiaoman');
-    const picOnly = await post(ctx, token, { text: '', images: [IMG(1), IMG(2)] });
+    const pics = await uploadImages(ctx, token, 2);
+    const picOnly = await post(ctx, token, { text: '', images: pics });
     assert.equal(picOnly.status, 201);
     assert.equal(picOnly.body.post.text, '');
 
@@ -163,18 +162,27 @@ test('D03-07 审核未通过：整帖不发布、给原因类别与申诉入口'
   });
 });
 
-test('D03-08 图片违规：整帖拦截并给出图片序号', async () => {
+test('D03-08 图片违规：上传阶段拦截，发布阶段不接受未上传路径', async () => {
   await withServer({}, async (ctx) => {
     const { token } = await loginAs(ctx, 'xiaoman');
-    const res = await post(ctx, token, {
-      images: [IMG(1), { url: '/uploads/qr-code.png', width: 800, height: 800 }, IMG(3)]
-    });
-    assert.equal(res.status, 422);
-    assert.equal(res.body.error.fields.imageIndex, 2);
-    assert.equal(res.body.error.fields.reason, '隐私泄露');
 
+    // DEV12：图片在进入帖子之前就要过机审，命中即拒绝落盘
+    const bad = await uploadImage(ctx, token, { name: 'qr-code.png' });
+    assert.equal(bad.status, 422, JSON.stringify(bad.body));
+    assert.equal(bad.body.error.code, 'MODERATION_BLOCKED');
+    assert.equal(bad.body.error.fields.reason, '隐私泄露');
+    assert.equal(ctx.count('upload_assets') >= 1, true, '被拒的上传留一条可审计记录');
+    assert.equal(ctx.app.uploads.byName('qr-code.png'), null, '被拒的图片不落盘');
+
+    const good = await uploadImages(ctx, token, 2);
     const feed = await api(ctx, 'GET', '/api/community/feed');
-    assert.equal(feed.body.items.length, 0, '整帖不得发布');
+    assert.equal(feed.body.items.length, 0, '拦截发生在上传，不会有半截帖子');
+
+    // 绕过上传、直接塞一个没登记过的受管路径：发布被拒
+    const forged = await post(ctx, token, { images: [good[0], { url: '/uploads/qr-code.png' }] });
+    assert.equal(forged.status, 400);
+    assert.equal(forged.body.error.code, 'IMAGE_NOT_READY');
+    assert.ok(forged.body.error.fields.images.includes('第2张'));
   });
 });
 

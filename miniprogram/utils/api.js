@@ -17,8 +17,8 @@ const NETWORK_ERROR = {
 };
 
 function request(path, options = {}) {
-  const { method = 'GET', data, auth = true } = options;
-  const header = { 'content-type': 'application/json' };
+  const { method = 'GET', data, auth = true, headers: extra } = options;
+  const header = Object.assign({ 'content-type': 'application/json' }, extra || {});
   const token = session.getToken();
   if (auth && token) header.authorization = `Bearer ${token}`;
 

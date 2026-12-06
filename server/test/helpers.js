@@ -43,9 +43,9 @@ async function startServer(overrides = {}) {
   };
 }
 
-async function api(ctx, method, pathname, { token, body, raw } = {}) {
-  const headers = {};
-  if (body !== undefined) headers['content-type'] = 'application/json';
+async function api(ctx, method, pathname, { token, body, raw, headers: extra } = {}) {
+  const headers = { ...(extra || {}) };
+  if (body !== undefined && !headers['content-type']) headers['content-type'] = 'application/json';
   if (token) headers.authorization = `Bearer ${token}`;
 
   const res = await fetch(ctx.base + pathname, {
@@ -69,4 +69,23 @@ async function loginAs(ctx, openid) {
   return res.body;
 }
 
-module.exports = { startServer, api, loginAs, PNG_1X1 };
+/** 走一次真实上传（DEV12）。返回原始响应，便于断言失败码 */
+function uploadImage(ctx, token, { base64, name } = {}) {
+  return api(ctx, 'POST', '/api/uploads/images', {
+    token,
+    body: { data: base64 === undefined ? PNG_1X1 : base64, ...(name ? { name } : {}) }
+  });
+}
+
+/** 连传 n 张，返回可直接放进帖子 images 的对象数组 */
+async function uploadImages(ctx, token, count = 1, opts = {}) {
+  const out = [];
+  for (let i = 0; i < count; i += 1) {
+    const res = await uploadImage(ctx, token, opts);
+    if (res.status !== 201) throw new Error(`上传失败: ${res.status} ${res.text}`);
+    out.push({ url: res.body.upload.url, width: 1080, height: 1080 });
+  }
+  return out;
+}
+
+module.exports = { startServer, api, loginAs, uploadImage, uploadImages, PNG_1X1 };

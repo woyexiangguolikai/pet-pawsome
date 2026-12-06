@@ -7,9 +7,11 @@
   </view>
 
   <view class="cp-grid">
-    <view wx:for="{{images}}" wx:key="url" class="cp-cell">
-      <image class="cp-img" src="{{item.url}}" mode="aspectFill"></image>
-      <text class="cp-del" data-index="{{index}}" bindtap="removeImage">×</text>
+    <view wx:for="{{images}}" wx:key="key" class="cp-cell">
+      <image class="cp-img" src="{{item.localUrl}}" mode="aspectFill"></image>
+      <view wx:if="{{item.status === 'uploading'}}" class="cp-mask">上传中</view>
+      <view wx:if="{{item.status === 'failed'}}" class="cp-mask err" data-index="{{index}}" catchtap="retryUpload">{{item.error || '重试'}}</view>
+      <text class="cp-del" data-index="{{index}}" catchtap="removeImage">×</text>
     </view>
     <view wx:if="{{images.length < maxImages}}" class="cp-add" bindtap="addImages">+</view>
   </view>

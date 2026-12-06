@@ -17,6 +17,7 @@
 const crypto = require('node:crypto');
 const { HttpError, sendJson, readBody } = require('./http');
 const { authenticate } = require('./auth');
+const { imageProblem } = require('./uploads');
 
 const MAX_IMAGES = 9;
 const MAX_TOPICS = 3;
@@ -66,6 +67,16 @@ CREATE TABLE IF NOT EXISTS follows (
   created_at  TEXT NOT NULL,
   PRIMARY KEY (follower_id, followee_id)
 );
+
+-- DEV12：同一次提交的重放保护。key 由客户端生成，POST 前先占位，
+-- 并发重放时后来者直接读回同一条帖子，不产生第二条。
+CREATE TABLE IF NOT EXISTS post_idempotency (
+  user_id    TEXT NOT NULL,
+  key        TEXT NOT NULL,
+  post_id    TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, key)
+);
 `;
 
 function charLength(s) {
@@ -76,7 +87,7 @@ function parseJson(text, fallback) {
   try { return JSON.parse(text); } catch { return fallback; }
 }
 
-function registerCommunity(router, { db, config, nowMs, nowIso, safety }) {
+function registerCommunity(router, { db, config, nowMs, nowIso, safety, uploads }) {
   db.exec(SCHEMA);
 
   // 评论的树形字段：content_items 由 #8 建表，这里只追加列
@@ -156,6 +167,42 @@ function registerCommunity(router, { db, config, nowMs, nowIso, safety }) {
     return db.prepare("SELECT * FROM content_items WHERE id = ? AND kind = 'post'").get(id);
   }
 
+  /* --------------------------- 幂等（DEV12） --------------------------- */
+
+  /**
+   * 占一个幂等槽：
+   *  - new    ：本次是第一个，继续发布
+   *  - replay ：同一个 key 已经发成功过，直接读回那条帖子
+   *  - busy   ：同一个 key 正在发布（并发双击），拒绝第二条
+   */
+  function reserveIdempotency(userId, key) {
+    const existing = db.prepare('SELECT * FROM post_idempotency WHERE user_id = ? AND key = ?').get(userId, key);
+    if (existing) return existing.post_id ? { mode: 'replay', postId: existing.post_id } : { mode: 'busy' };
+    try {
+      db.prepare('INSERT INTO post_idempotency (user_id, key, post_id, created_at) VALUES (?, ?, ?, ?)')
+        .run(userId, key, '', nowIso());
+      return { mode: 'new' };
+    } catch {
+      // 唯一约束冲突：另一个请求刚刚抢到，按它现在的状态应答
+      const row = db.prepare('SELECT * FROM post_idempotency WHERE user_id = ? AND key = ?').get(userId, key);
+      return row && row.post_id ? { mode: 'replay', postId: row.post_id } : { mode: 'busy' };
+    }
+  }
+
+  /** 只清自己留下的空槽，避免把别的请求刚写好的成功记录删掉 */
+  function clearIdempotency(userId, key) {
+    if (!key) return 0;
+    const info = db.prepare("DELETE FROM post_idempotency WHERE user_id = ? AND key = ? AND post_id = ''").run(userId, key);
+    return Number(info.changes || 0);
+  }
+
+  /** 幂等槽 7 天过期：够覆盖客户端重试窗口，又不会无限增长 */
+  function sweepIdempotency(days = 7) {
+    const cutoff = new Date(nowMs() - days * 24 * 3600 * 1000).toISOString();
+    const info = db.prepare('DELETE FROM post_idempotency WHERE created_at < ?').run(cutoff);
+    return Number(info.changes || 0);
+  }
+
   function topicsFrom(body) {
     const raw = Array.isArray(body.topics) ? body.topics : [];
     const slugs = [];
@@ -179,12 +226,40 @@ function registerCommunity(router, { db, config, nowMs, nowIso, safety }) {
     const { user } = authenticate(db, ctx.req);
     const body = await readBody(ctx.req);
 
-    const images = Array.isArray(body.images) ? body.images : [];
+    // DEV12：图片只能是本人已上传并通过机审的受管资源；外链、临时路径、data: 一律拒绝
+    const normalized = uploads
+      ? uploads.normalizeImages(body.images)
+      : { images: Array.isArray(body.images) ? body.images.slice(0, MAX_IMAGES) : [] };
+    if (normalized.error) {
+      throw new HttpError(400, normalized.error.code, normalized.error.message, normalized.error.fields);
+    }
+    const images = normalized.images;
     if (images.length > MAX_IMAGES) {
       throw new HttpError(400, 'IMAGE_LIMIT', `最多 ${MAX_IMAGES} 张图片`, {
         images: `最多 ${MAX_IMAGES} 张图片，当前 ${images.length} 张`
       });
     }
+
+    // 同一次提交只生效一条：客户端带 Idempotency-Key，重放直接读回原帖
+    const idemKey = String(ctx.req.headers['idempotency-key'] || '').trim().slice(0, 80);
+    if (idemKey) {
+      const slot = reserveIdempotency(user.id, idemKey);
+      if (slot.mode === 'replay') {
+        const existing = loadPost(slot.postId);
+        if (existing) {
+          ctx.track('post_publish_replay', { image_count: images.length }, { userId: user.id, objectType: 'post', objectId: existing.id });
+          sendJson(ctx.res, 200, {
+            post: postView(existing, user.id),
+            review: existing.status !== 'published' ? { state: existing.status, visibleToAuthorOnly: true } : null,
+            replay: true
+          });
+          return;
+        }
+      } else if (slot.mode === 'busy') {
+        throw new HttpError(409, 'POST_IN_PROGRESS', '正在发布，请勿重复提交');
+      }
+    }
+
     const slugs = topicsFrom(body);
 
     if (body.petId) {
@@ -194,15 +269,30 @@ function registerCommunity(router, { db, config, nowMs, nowIso, safety }) {
       }
     }
 
+    // 先占图再建内容：同一张图被两个帖子同时引用时，只有一个能占到
+    let token = '';
+    if (images.length && uploads) {
+      token = `rsv_${crypto.randomBytes(8).toString('hex')}`;
+      const reserved = uploads.claim(user.id, images.map((i) => i.url), { refKind: 'post', refId: '', token });
+      if (!reserved.ok) {
+        clearIdempotency(user.id, idemKey);
+        throw new HttpError(400, 'IMAGE_NOT_READY', '图片不可用，请重新上传', { images: imageProblem(reserved) });
+      }
+    }
+
     let item;
     try {
       item = await safety.createContent(user.id, { kind: 'post', text: body.text, images });
     } catch (err) {
-      if (err instanceof HttpError) throw err;
+      // 内容没建成：占位与幂等槽都要放掉，否则这些图会一直不可用
+      if (token) uploads.release(token);
+      clearIdempotency(user.id, idemKey);
       throw err;
     }
 
     if (item.status === 'blocked') {
+      if (token) uploads.release(token);
+      clearIdempotency(user.id, idemKey);
       // 与 #8 一致：整帖不发布、给出原因类别与申诉入口，不暴露规则细节
       ctx.track('post_publish_fail', {
         image_count: images.length,
@@ -216,6 +306,12 @@ function registerCommunity(router, { db, config, nowMs, nowIso, safety }) {
         appeal: true,
         id: item.id
       });
+    }
+
+    // 内容已建立（含审核中/不可用）：占位换成内容 ID，图片从此只属于这条帖子
+    if (token) uploads.bind(token, item.id);
+    if (idemKey) {
+      db.prepare('UPDATE post_idempotency SET post_id = ? WHERE user_id = ? AND key = ?').run(item.id, user.id, idemKey);
     }
 
     db.prepare('INSERT INTO post_meta (post_id, author_id, pet_id, topics, created_at) VALUES (?, ?, ?, ?, ?)')
@@ -543,7 +639,7 @@ function registerCommunity(router, { db, config, nowMs, nowIso, safety }) {
     });
   });
 
-  return {};
+  return { sweepIdempotency };
 }
 
 module.exports = { registerCommunity, DISPLAY_DEPTH, MAX_IMAGES, MAX_TOPICS };
