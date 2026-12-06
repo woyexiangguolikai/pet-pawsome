@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>宠爪日常 · 运营后台</title>
+  <link rel="stylesheet" href="/ops/app.css">
+</head>
+<body>
+  <div id="login" class="login hidden">
+    <form class="login-card" id="login-form" autocomplete="off">
+      <h1>宠爪日常 · 运营</h1>
+      <p>工号登录。仅处置举报、申诉与争议，不做发布前预审。</p>
+      <div class="field">
+        <label for="login-name">工号</label>
+        <input id="login-name" name="login" type="text" autocapitalize="off" autocorrect="off" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="login-pass">密码</label>
+        <input id="login-pass" name="password" type="password">
+      </div>
+      <button class="btn btn-primary btn-block" type="submit" id="login-submit">登录</button>
+      <div class="error-text" id="login-error"></div>
+    </form>
+  </div>
+
+  <div id="app" class="shell hidden">
+    <aside class="sidebar">
+      <div class="brand">宠爪日常 <span>· 运营</span></div>
+      <nav class="nav" id="nav">
+        <a href="#/queue" data-nav="queue">处置队列 <span class="count" id="nav-count"></span></a>
+        <a href="#/accounts" data-nav="accounts">账号</a>
+        <a href="#/rules" data-nav="rules">规则版本</a>
+        <a href="#/audit" data-nav="audit">审计</a>
+      </nav>
+      <div class="sidebar-foot">
+        <strong id="staff-name">—</strong><br>
+        <span id="staff-role">—</span>
+        <button type="button" id="logout">退出登录</button>
+      </div>
+    </aside>
+    <main class="main">
+      <div class="main-inner" id="view"></div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/ops/console/model.js"></script>
+  <script src="/ops/app.js"></script>
+</body>
+</html>

@@ -123,7 +123,7 @@ function round1(n) {
   return Math.round(n * 10) / 10;
 }
 
-function registerFulfillment(router, { db, tx, nowMs, nowIso, notifications }) {
+function registerFulfillment(router, { db, tx, nowMs, nowIso, notifications, ops }) {
   db.exec(SCHEMA);
 
   function hasTable(name) {
@@ -802,10 +802,31 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso, notifications }) {
     sendJson(ctx.res, 201, { review: reviewView(db.prepare('SELECT * FROM order_reviews WHERE id = ?').get(id), user.id), reviewState: reviewState(row, user.id) });
   });
 
+  const APPEAL_ACTION_LABELS = { hide_review: '隐藏评价内容，保留星级', uphold_review: '维持原评价' };
+
+  /** 当事人回执：申诉状态 + 处置结果、理由、处理人与时间；未处理时只有状态 */
+  function appealResultOf(reviewId) {
+    const appeal = db.prepare('SELECT * FROM review_appeals WHERE review_id = ? ORDER BY created_at DESC LIMIT 1').get(reviewId);
+    if (!appeal) return null;
+    const caseRow = hasTable('ops_cases')
+      ? db.prepare("SELECT * FROM ops_cases WHERE kind = 'appeal' AND ref_id = ?").get(appeal.id)
+      : null;
+    const decision = caseRow ? db.prepare('SELECT * FROM ops_decisions WHERE case_id = ?').get(caseRow.id) : null;
+    if (!decision) return { status: 'submitted', submittedAt: appeal.created_at };
+    const operator = db.prepare('SELECT name FROM ops_staff WHERE user_id = ?').get(decision.actor_id);
+    return {
+      status: 'resolved',
+      action: decision.action,
+      label: APPEAL_ACTION_LABELS[decision.action] || decision.action,
+      reason: decision.reason,
+      operator: operator ? operator.name : '',
+      at: decision.created_at
+    };
+  }
+
   function reviewView(row, viewerId) {
     const scores = JSON.parse(row.scores || '{}');
-    return {
-      id: row.id,
+    return {      id: row.id,
       orderId: row.order_id,
       direction: row.direction,
       outcome: row.outcome,
@@ -822,6 +843,7 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso, notifications }) {
         score: scores[d.key] === undefined ? null : scores[d.key]
       })),
       appealStatus: row.appeal_status,
+      appealResult: appealResultOf(row.id),
       canAppeal: row.reviewee_id === viewerId && row.appeal_status === 'none' &&
         nowMs() < Date.parse(row.created_at) + REVIEW_WINDOW_MS,
       createdAt: row.created_at
@@ -880,20 +902,35 @@ function registerFulfillment(router, { db, tx, nowMs, nowIso, notifications }) {
       throw new HttpError(409, 'APPEAL_EXISTS', '该评价已提交过申诉');
     }
 
+    const appealId = `ap_${crypto.randomBytes(6).toString('hex')}`;
     tx(db, () => {
       db.prepare(
         `INSERT INTO review_appeals (id, review_id, appellant_id, reason, created_at)
          VALUES (?, ?, ?, ?, ?)`
-      ).run(`ap_${crypto.randomBytes(6).toString('hex')}`, review.id, user.id, reason, nowIso());
+      ).run(appealId, review.id, user.id, reason, nowIso());
       db.prepare("UPDATE order_reviews SET appeal_status = 'submitted' WHERE id = ?").run(review.id);
-      recordEvent(review.order_id, 'review_appealed', user.id, null, { reviewId: review.id });
+      recordEvent(review.order_id, 'review_appealed', user.id, appealId, { reviewId: review.id });
     });
+
+    // 进运营队列：一条申诉一张工单；重复提交在事务前已被 409 挡住
+    if (ops) ops.caseFromAppeal({ appealId, reviewId: review.id, appellantId: user.id });
 
     sendJson(ctx.res, 201, {
       ok: true,
       appealStatus: 'submitted',
       notice: '申诉已提交，处理中；申诉不会删除评价。'
     });
+  });
+
+  /** 当事人查询申诉结果：只给状态、结论、说明与时间 */
+  router.add('GET', '/api/reviews/:id/appeal', async (ctx) => {
+    const { user } = authenticate(db, ctx.req);
+    const review = db.prepare('SELECT * FROM order_reviews WHERE id = ?').get(ctx.params.id);
+    if (!review) throw new HttpError(404, 'REVIEW_NOT_FOUND', '评价不存在');
+    if (review.reviewee_id !== user.id) throw new HttpError(403, 'FORBIDDEN', '只有被评价人可查看申诉');
+    const result = appealResultOf(review.id);
+    if (!result) throw new HttpError(404, 'APPEAL_NOT_FOUND', '没有申诉记录');
+    sendJson(ctx.res, 200, { appeal: result });
   });
 
   /* ---------------------------- 信用汇总 ---------------------------- */

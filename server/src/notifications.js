@@ -44,6 +44,11 @@ const TYPES = {
   address_revoked: ['order', '对方撤回了地址', '地址已不可查看，如需上门请在会话里重新确认。', (p) => `/pages/order-chat/index?id=${p.orderId}`],
   message_received: ['interaction', '收到新消息', '订单会话有新消息。', (p) => `/pages/order-chat/index?id=${p.orderId}`],
   review_received: ['interaction', '收到新评价', '对方已提交评价，可在个人主页查看。', () => '/pages/me/index'],
+  // DEV09：运营处置结果只告知状态与说明，不披露举报人或内部备注
+  report_resolved: ['interaction', '举报已处理', '你提交的举报已有处理结果，可在原内容页查看。', (p) => (p.targetType === 'post' ? `/pages/post-detail/index?id=${p.targetId}` : '')],
+  appeal_resolved: ['interaction', '评价申诉已处理', '申诉已有处理结果，可在订单详情查看。', (p) => `/pages/order-detail/index?id=${p.orderId}`],
+  account_sanction: ['interaction', '账号处置通知', '你的账号收到一条处置或解除通知，可在设置页查看说明。', () => '/pages/settings/index'],
+  dispute_recorded: ['order', '争议已记录', '平台已记录本次争议，建议双方线下协商；平台不裁定费用与赔偿。', (p) => `/pages/order-detail/index?id=${p.orderId}`],
   reminder_vaccine: ['reminder', '疫苗计划临近', '宠物的疫苗计划日期临近，可在健康档案查看或修改日期。', (p) => `/pages/pet-edit/index?id=${p.petId}`],
   reminder_deworm: ['reminder', '驱虫计划临近', '宠物的驱虫计划日期临近，可在健康档案查看或修改日期。', (p) => `/pages/pet-edit/index?id=${p.petId}`]
 };
